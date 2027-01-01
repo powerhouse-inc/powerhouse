@@ -29,6 +29,7 @@
     "test": "vitest --run"
   },
   "dependencies": {
+    "@powerhousedao/codegen": "workspace:*",
     "@powerhousedao/config": "workspace:*",
     "@powerhousedao/shared": "workspace:*",
     "@tailwindcss/vite": "catalog:",

@@ -3,8 +3,12 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  promises as files,
   readFileSync,
   rmSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -82,10 +86,12 @@ describe("the route tree's rename", () => {
   function initGenerator(rename: (from: string, to: string) => Promise<void>) {
     const routesDir = join(project, HOST_ROUTES);
     const config = connectRoutesGeneratorConfig(connectDir, project, routesDir);
+    mkdirSync(join(project, ".ph"), { recursive: true });
     const generator = {
       config: { ...config },
       fs: { rename },
-      safeFileWrite: () => Promise.resolve(),
+      run: () => Promise.resolve(),
+      buildRouteTree: () => ({ routeTreeContent: "" }),
       isFileRelevantForRouteTreeGeneration: () => false,
     };
     for (const plugin of config.plugins ?? []) {
@@ -135,6 +141,26 @@ describe("the route tree's rename", () => {
 });
 
 describe("generateConnectRoutes", () => {
+  it("leaves the watched tree untouched on restart until a route changes", async () => {
+    addRoute("hello.tsx", "/hello");
+    await generate();
+    const tree = join(project, CONNECT_ROUTES_GEN);
+    const initial = readFileSync(tree, "utf8");
+    // Make a rewrite observable even on a filesystem with coarse timestamps.
+    utimesSync(tree, 1, 1);
+    const before = statSync(tree).mtimeMs;
+
+    await generate();
+    expect(readFileSync(tree, "utf8")).toBe(initial);
+    expect(statSync(tree).mtimeMs).toBe(before);
+
+    addRoute("welcome.tsx", "/welcome");
+    await generate();
+    expect(readFileSync(tree, "utf8")).toContain(
+      '"/welcome": typeof WelcomeRoute',
+    );
+  });
+
   it("mounts the project's routes beside Connect's routes", async () => {
     addRoute("hello.tsx", "/hello");
     await generate();
@@ -256,6 +282,275 @@ describe("generateConnectRoutes", () => {
   });
 });
 
+describe("route generation during restarts", () => {
+  type GeneratorFS = NonNullable<
+    ConstructorParameters<typeof Generator>[0]["fs"]
+  >;
+  function withFiles(wrap: (files: GeneratorFS) => void) {
+    const config = connectRoutesGeneratorConfig(
+      connectDir,
+      project,
+      join(project, HOST_ROUTES),
+    );
+    config.plugins?.push({
+      name: "edit-project-during-generation",
+      init({ generator }) {
+        wrap((generator as unknown as { fs: GeneratorFS }).fs);
+      },
+    });
+    return config;
+  }
+
+  it.each([1, 5])(
+    "rescans as %i successive routes vanish before they are read",
+    async (count) => {
+      addRoute("gone0.tsx", "/gone0");
+      const routes = join(project, HOST_ROUTES);
+      let removed = 0;
+      const config = withFiles((files) => {
+        const read = files.readFile;
+        files.readFile = (path) => {
+          if (join(path) === join(routes, "gone" + removed + ".tsx")) {
+            rmSync(path);
+            const name = ++removed === count ? "kept" : "gone" + removed;
+            addRoute(name + ".tsx", "/" + name);
+          }
+          return read(path);
+        };
+      });
+      await generateConnectRoutes(project, routes, config);
+      expect(removed).toBe(count);
+      const tree = readFileSync(join(project, CONNECT_ROUTES_GEN), "utf8");
+      expect(tree).toContain('"/kept"');
+      expect(tree).not.toContain('"/gone');
+    },
+  );
+
+  it("rescans if a second, cached route disappears during recovery", async () => {
+    const routes = join(project, HOST_ROUTES);
+    const cached = join(routes, "cached.tsx");
+    const fresh = join(routes, "fresh.tsx");
+    addRoute("cached.tsx", "/cached");
+    let editing = false;
+    let scans = 0;
+    const config = withFiles((files) => {
+      const read = files.readFile;
+      const stat = files.stat;
+      files.readFile = (file) => {
+        if (join(file) === fresh) rmSync(fresh);
+        return read(file);
+      };
+      files.stat = (file) => {
+        if (editing && join(file) === cached && ++scans === 2) {
+          rmSync(cached);
+          addRoute("kept.tsx", "/kept");
+        }
+        return stat(file);
+      };
+    });
+    const generator = new Generator({ root: project, config });
+    await generator.run();
+    editing = true;
+    addRoute("fresh.tsx", "/fresh");
+    await generator.run();
+    const tree = readFileSync(join(project, CONNECT_ROUTES_GEN), "utf8");
+    expect(tree).toContain('"/kept"');
+    expect(tree).not.toContain('"/cached"');
+    expect(tree).not.toContain('"/fresh"');
+  });
+
+  it("closes a route handle when a Windows byte-range lock interrupts its read", async () => {
+    addRoute("locked.tsx", "/locked");
+    const route = join(project, HOST_ROUTES, "locked.tsx");
+    const open = files.open;
+    const closed = vi.fn();
+    let blocked = false;
+    const spy = vi.spyOn(files, "open").mockImplementation(async (...args) => {
+      const handle = await open(...args);
+      if (!blocked && join(String(args[0])) === route) {
+        blocked = true;
+        const close = handle.close.bind(handle);
+        handle.close = async () => {
+          await close();
+          closed();
+        };
+        vi.spyOn(handle, "readFile").mockRejectedValueOnce(
+          Object.assign(new Error("EBUSY: resource busy or locked, read"), {
+            code: "EBUSY",
+          }),
+        );
+      }
+      return handle;
+    });
+    try {
+      await generate();
+      expect(closed).toHaveBeenCalledOnce();
+      expect(readFileSync(join(project, CONNECT_ROUTES_GEN), "utf8")).toContain(
+        '"/locked"',
+      );
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("recovers when Windows briefly holds a route open", async () => {
+    const routes = join(project, HOST_ROUTES);
+    addRoute("kept.tsx", "/kept");
+    let blocked = false;
+    const config = withFiles((files) => {
+      const read = files.readFile;
+      files.readFile = async (file) => {
+        if (!blocked && join(file) === join(routes, "kept.tsx")) {
+          blocked = true;
+          throw Error("EPERM: operation not permitted, open '" + file + "'");
+        }
+        return read(file);
+      };
+    });
+    await generateConnectRoutes(project, routes, config);
+    expect(blocked).toBe(true);
+    expect(readFileSync(join(project, CONNECT_ROUTES_GEN), "utf8")).toContain(
+      '"/kept"',
+    );
+  });
+
+  it("combines a burst behind an active write and skips unrelated files", async () => {
+    const routes = join(project, HOST_ROUTES);
+    addRoute("stable.tsx", "/stable");
+    const paused = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    let scans = 0;
+    const config = withFiles((files) => {
+      const rename = files.rename;
+      const stat = files.stat;
+      files.rename = async (from, to) => {
+        if (join(to) === join(project, CONNECT_ROUTES_GEN)) {
+          paused.resolve();
+          await resume.promise;
+        }
+        await rename(from, to);
+      };
+      files.stat = (file) => {
+        if (join(file) === join(routes, "stable.tsx")) scans++;
+        return stat(file);
+      };
+    });
+    const generator = new Generator({ root: project, config });
+    const first = generator.run();
+    await Promise.race([paused.promise, first]);
+    const before = scans;
+    const unrelated = (i: number) =>
+      generator.run({ type: "create", path: join(project, "src", i + ".ts") });
+    const updates = [first, unrelated(1)];
+    try {
+      for (let i = 0; i < 40; i++) {
+        const name = "added" + i;
+        addRoute(name + ".tsx", "/" + name);
+        updates.push(
+          generator.run({ type: "create", path: join(routes, name + ".tsx") }),
+        );
+      }
+    } finally {
+      resume.resolve();
+      await Promise.all(updates);
+    }
+    const tree = readFileSync(join(project, CONNECT_ROUTES_GEN), "utf8");
+    for (let i = 0; i < 40; i++) expect(tree).toContain('"/added' + i + '"');
+    expect(scans - before).toBe(1);
+    await Promise.all([unrelated(2), unrelated(3)]);
+    expect(scans - before).toBe(1);
+  });
+
+  it("rejects every direct request sharing a failed scan", async () => {
+    const routes = join(project, HOST_ROUTES);
+    const files = ["_app/reports.tsx", "_app/(group)/reports.tsx"];
+    for (const file of files) addRoute(file, "/_app/reports");
+    const generator = new Generator({
+      root: project,
+      config: connectRoutesGeneratorConfig(connectDir, project, routes),
+    });
+    await Promise.all(
+      files.map((file) =>
+        expect(
+          generator.run({ type: "create", path: join(routes, file) }),
+        ).rejects.toThrow(/Conflicting/),
+      ),
+    );
+  });
+
+  it("reports a persistent missing file and releases the tree for the next generation", async () => {
+    addRoute("kept.tsx", "/kept");
+    const routes = join(project, HOST_ROUTES);
+    const kept = join(routes, "kept.tsx");
+    let reads = 0;
+    const config = withFiles((files) => {
+      const read = files.readFile;
+      files.readFile = async (path) => {
+        if (join(path) !== kept) return read(path);
+        reads++;
+        return "file-not-existing";
+      };
+    });
+    await Promise.all([
+      expect(generateConnectRoutes(project, routes, config)).rejects.toThrow(
+        /kept\.tsx does not exist/,
+      ),
+      generate(),
+    ]);
+    expect(reads).toBeGreaterThan(1);
+    expect(readFileSync(join(project, CONNECT_ROUTES_GEN), "utf8")).toContain(
+      '"/kept"',
+    );
+  });
+
+  it("finishes an old write before the replacement server reads the same project", async () => {
+    addRoute("first.tsx", "/first");
+    const routes = join(project, HOST_ROUTES);
+    const paused = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const old = withFiles((files) => {
+      const rename = files.rename;
+      files.rename = async (from, to) => {
+        if (join(to) === join(project, CONNECT_ROUTES_GEN)) {
+          paused.resolve();
+          await resume.promise;
+        }
+        await rename(from, to);
+      };
+    });
+    const earlier = generateConnectRoutes(project, routes, old);
+    await Promise.race([
+      paused.promise,
+      earlier.then(() => {
+        throw Error("tree was never written");
+      }),
+    ]);
+    addRoute("later.tsx", "/later");
+    const next = new Generator({
+      root: project,
+      config: connectRoutesGeneratorConfig(connectDir, project, routes),
+    });
+    const snapshot = vi.spyOn(next.config, "virtualRouteConfig", "get");
+    const newer = next.run();
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(snapshot).not.toHaveBeenCalled();
+      const other = "admin/routes";
+      addRoute("another.tsx", "/another", other);
+      await generate(join(project, other));
+      const adminTree = connectRoutesTreeOf(project, join(project, other));
+      expect(readFileSync(adminTree, "utf8")).toContain('"/another"');
+    } finally {
+      resume.resolve();
+      await Promise.all([earlier, newer]);
+    }
+    expect(snapshot).toHaveBeenCalled();
+    expect(readFileSync(join(project, CONNECT_ROUTES_GEN), "utf8")).toContain(
+      '"/later"',
+    );
+  });
+});
+
 describe("the router plugin's generator", () => {
   // As the dev server's router plugin regenerates on a route file's add or removal.
   it("imports Connect's route files by package name", async () => {
@@ -277,6 +572,488 @@ describe("the router plugin's generator", () => {
 });
 
 describe("connectRoutesWatcher", () => {
+  function lockedTree() {
+    return Object.assign(new Error("EPERM: operation not permitted, rename"), {
+      code: "EPERM",
+    });
+  }
+
+  it("retries an interrupted tree write without waiting for another route edit", async () => {
+    addRoute("first.tsx", "/first");
+    const routesDir = join(project, HOST_ROUTES);
+    const tree = join(project, CONNECT_ROUTES_GEN);
+    await generate();
+    const server = await createServer({
+      root: project,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [
+        connectRoutesWatcher(
+          project,
+          routesDir,
+          connectRoutesGeneratorConfig(connectDir, project, routesDir),
+        ),
+      ],
+      server: {
+        middlewareMode: true,
+        ws: false,
+        watch: { usePolling: true, interval: 60_000 },
+      },
+    });
+    const run = vi
+      .spyOn(Generator.prototype, "run")
+      .mockRejectedValueOnce(lockedTree());
+    try {
+      addRoute("second.tsx", "/second");
+      server.watcher.emit("add", join(routesDir, "second.tsx"));
+      await vi.waitFor(
+        () => expect(readFileSync(tree, "utf8")).toContain('"/second"'),
+        { timeout: 5_000 },
+      );
+    } finally {
+      await server.close();
+      run.mockRestore();
+    }
+  }, 15_000);
+
+  function routeServer(
+    studio?: object,
+    middleware = false,
+    factory = connectRoutes,
+  ) {
+    const modules = join(project, "node_modules/@powerhousedao");
+    mkdirSync(modules, { recursive: true });
+    if (!existsSync(join(modules, "connect"))) {
+      symlinkSync(connectDir, join(modules, "connect"), "junction");
+      addRoute("first.tsx", "/first");
+    }
+    const { plugins } = factory(project, join(project, HOST_ROUTES), studio);
+    return createServer({
+      root: project,
+      configFile: false,
+      logLevel: "silent",
+      plugins,
+      optimizeDeps: { noDiscovery: true },
+      server: {
+        host: "127.0.0.1",
+        port: 0,
+        middlewareMode: middleware,
+        ws: false,
+        watch: { usePolling: true, interval: 60_000 },
+      },
+    });
+  }
+
+  it.each([
+    "first start",
+    "invalid route on restart",
+    "removed tree on restart",
+  ])(
+    "surfaces a failed check on %s",
+    async (scenario) => {
+      const server = await routeServer();
+      const run = vi.spyOn(Generator.prototype, "run");
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        if (scenario === "first start") {
+          run.mockRejectedValue(lockedTree());
+          await expect(server.listen()).rejects.toThrow(/EPERM/);
+          return;
+        }
+        await server.listen();
+        if (scenario === "removed tree on restart") {
+          rmSync(join(project, CONNECT_ROUTES_GEN));
+          run.mockRejectedValue(lockedTree());
+          await expect(server.restart()).rejects.toThrow(/EPERM/);
+        } else {
+          run.mockRejectedValue(new Error("Conflicting routes"));
+          await expect(server.restart()).rejects.toThrow(/Conflicting routes/);
+        }
+      } finally {
+        await server.close();
+        logged.mockRestore();
+        run.mockRestore();
+      }
+    },
+    15_000,
+  );
+
+  it.each([
+    "EPERM: operation not permitted, open 'input.tsx',Malformed route",
+    "Malformed route,EBUSY: resource busy or locked, read",
+  ])(
+    "surfaces mixed generator failures on restart (%s)",
+    async (message) => {
+      const server = await routeServer();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      const run = vi.spyOn(Generator.prototype, "run");
+      try {
+        await server.listen();
+        run.mockRejectedValue(new Error(message));
+        await expect(server.restart()).rejects.toThrow(/Malformed route/);
+      } finally {
+        await server.close();
+        logged.mockRestore();
+        run.mockRestore();
+      }
+    },
+    15_000,
+  );
+
+  it("closes a rejected middleware candidate without closing its live predecessor", async () => {
+    const server = await routeServer(undefined, true);
+    const original = server.config;
+    const observe = (candidate: typeof server) => ({
+      candidate,
+      close: vi.spyOn(candidate.watcher, "close"),
+    });
+    const observed: ReturnType<typeof observe>[] = [];
+    server.config.inlineConfig.plugins?.push({
+      name: "observe-middleware-candidates",
+      configureServer(candidate) {
+        observed.push(observe(candidate));
+      },
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const run = vi
+      .spyOn(Generator.prototype, "run")
+      .mockRejectedValue(new Error("Malformed route"));
+    try {
+      await server.restart();
+      expect(server.config).toBe(original);
+      expect(observed).toHaveLength(1);
+      const rejected = observed[0];
+      await vi.waitFor(() => expect(rejected.close).toHaveBeenCalledOnce());
+      expect(server.watcher).not.toBe(rejected.candidate.watcher);
+      run.mockRestore();
+      await server.restart();
+      expect(server.config).not.toBe(original);
+    } finally {
+      run.mockRestore();
+      logged.mockRestore();
+      for (const { candidate } of observed)
+        if (candidate.config !== server.config) await candidate.close();
+      await server.close();
+    }
+  }, 15000);
+
+  it("recovers with new plugins on a Studio config reload but rejects a cold start", async () => {
+    const studio = {};
+    const first = await routeServer(studio);
+    try {
+      await first.listen();
+    } finally {
+      await first.close();
+    }
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const run = vi
+      .spyOn(Generator.prototype, "run")
+      .mockRejectedValue(
+        new Error(
+          "EBUSY: resource busy or locked, read,EPERM: operation not permitted, lstat 'O'Brien, route.tsx'",
+        ),
+      );
+    try {
+      addRoute("after.tsx", "/after");
+      const cold = await routeServer({});
+      try {
+        await expect(cold.listen()).rejects.toThrow(/EBUSY/);
+      } finally {
+        await cold.close();
+      }
+      // Vite can bundle the plugin into the config and evaluate a fresh
+      // copy on restart. Only the Studio that validated the tree can resume.
+      vi.resetModules();
+      const fresh = await import("./connect-routes.js");
+      const replacement = await routeServer(studio, false, fresh.connectRoutes);
+      try {
+        await replacement.listen();
+        expect(replacement.httpServer?.listening).toBe(true);
+        run.mockReset();
+        await vi.waitFor(
+          () =>
+            expect(
+              readFileSync(join(project, CONNECT_ROUTES_GEN), "utf8"),
+            ).toContain('"/after"'),
+          { timeout: 5_000 },
+        );
+      } finally {
+        await replacement.close();
+      }
+    } finally {
+      logged.mockRestore();
+      run.mockRestore();
+    }
+  }, 15_000);
+
+  it("keeps a watched server available when the tree stays locked across a restart", async () => {
+    const tree = join(project, CONNECT_ROUTES_GEN);
+    const server = await routeServer();
+    const run = vi.spyOn(Generator.prototype, "run");
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await server.listen();
+      const previous = server.config;
+      expect(readFileSync(tree, "utf8")).toContain('"/first"');
+      run.mockRejectedValue(lockedTree());
+      addRoute("second.tsx", "/second");
+      await server.restart();
+      expect(server.config).not.toBe(previous);
+      expect(server.httpServer?.listening).toBe(true);
+      expect(readFileSync(tree, "utf8")).not.toContain('"/second"');
+      run.mockReset();
+      await vi.waitFor(
+        () => expect(readFileSync(tree, "utf8")).toContain('"/second"'),
+        { timeout: 5_000 },
+      );
+    } finally {
+      await server.close();
+      logged.mockRestore();
+      run.mockRestore();
+    }
+  }, 15_000);
+
+  it("refreshes a standalone watcher after the router scans but before watching begins", async () => {
+    addRoute("previous.tsx", "/previous");
+    const routesDir = join(project, HOST_ROUTES);
+    const config = connectRoutesGeneratorConfig(connectDir, project, routesDir);
+    const tree = join(project, CONNECT_ROUTES_GEN);
+    const server = await createServer({
+      root: project,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [
+        tanstackRouter(config),
+        {
+          name: "replace-before-route-watcher",
+          enforce: "pre",
+          configureServer() {
+            expect(readFileSync(tree, "utf8")).toContain('"/previous"');
+            rmSync(join(routesDir, "previous.tsx"));
+            addRoute("current.tsx", "/current");
+          },
+        },
+        connectRoutesWatcher(project, routesDir, config),
+      ],
+      // A file already present during Vite's initial crawl emits no add.
+      server: {
+        middlewareMode: true,
+        ws: false,
+        watch: { ignored: [routesDir] },
+      },
+    });
+    try {
+      const generated = readFileSync(tree, "utf8");
+      expect(generated).toContain('"/current"');
+      expect(generated).not.toContain('"/previous"');
+    } finally {
+      await server.close();
+    }
+  }, 15_000);
+
+  it("catches a route swap during a restart before Vite starts reporting new files", async () => {
+    addRoute("pages/first.tsx", "/pages/first");
+    const routesDir = join(project, HOST_ROUTES);
+    const config = connectRoutesGeneratorConfig(connectDir, project, routesDir);
+    const tree = join(project, CONNECT_ROUTES_GEN);
+    let swap = false;
+    const server = await createServer({
+      root: project,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [
+        tanstackRouter(config),
+        connectRoutesWatcher(project, routesDir, config),
+        {
+          name: "edit-after-the-last-scan",
+          buildStart: {
+            order: "post",
+            sequential: true,
+            handler() {
+              if (!swap) return;
+              rmSync(join(routesDir, "pages/first.tsx"));
+              addRoute("pages/second.tsx", "/pages/second");
+            },
+          },
+        },
+      ],
+      server: {
+        middlewareMode: true,
+        ws: false,
+        // Leave Vite's first poll beyond the test, as when the initial scan
+        // absorbs an edit without reporting an add or unlink.
+        watch: { usePolling: true, interval: 60_000 },
+      },
+    });
+    try {
+      expect(readFileSync(tree, "utf8")).toContain('"/pages/first"');
+      swap = true;
+      await server.restart();
+      await vi.waitFor(
+        () => {
+          const next = readFileSync(tree, "utf8");
+          expect(next).toContain('"/pages/second"');
+          expect(next).not.toContain('"/pages/first"');
+        },
+        { timeout: 5_000 },
+      );
+    } finally {
+      await server.close();
+    }
+  }, 15_000);
+
+  it("tracks a missing folder through creation and replacement and stops on close", async () => {
+    const routesDir = join(project, HOST_ROUTES);
+    const config = connectRoutesGeneratorConfig(connectDir, project, routesDir);
+    const tree = () => readFileSync(join(project, CONNECT_ROUTES_GEN), "utf8");
+    const server = await createServer({
+      root: project,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [
+        tanstackRouter(config),
+        connectRoutesWatcher(project, routesDir, config),
+      ],
+      server: {
+        middlewareMode: true,
+        ws: false,
+        watch: { usePolling: true, interval: 60_000 },
+      },
+    });
+    try {
+      addRoute("pages/first.tsx", "/pages/first");
+      await vi.waitFor(() => expect(tree()).toContain('"/pages/first"'), {
+        timeout: 5_000,
+      });
+
+      rmSync(routesDir, { recursive: true });
+      addRoute("other/second.tsx", "/other/second");
+      await vi.waitFor(
+        () => {
+          expect(tree()).toContain('"/other/second"');
+          expect(tree()).not.toContain('"/pages/first"');
+        },
+        { timeout: 5_000 },
+      );
+    } finally {
+      await server.close();
+    }
+
+    const last = tree();
+    addRoute("later.tsx", "/later");
+    await new Promise<void>((resolve) => setTimeout(resolve, 1_200));
+    expect(tree()).toBe(last);
+  }, 15_000);
+
+  it("reports each failed watch batch once and generates again after a fix", async () => {
+    const run = vi.spyOn(Generator.prototype, "run");
+    const server = await routeServer();
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await server.listen();
+      const routes = join(project, HOST_ROUTES);
+      const notify = (file: string) =>
+        server.environments.client.pluginContainer.watchChange(
+          join(routes, file),
+          { event: "update" },
+        );
+      const burst = () =>
+        Promise.all(Array.from({ length: 96 }, () => notify("first.tsx")));
+      const error = new Error("invalid project layout");
+      run.mockRejectedValue(error);
+      await burst();
+      await burst();
+      const reported = report.mock.calls.filter(([value]) => value === error);
+      expect(reported).toHaveLength(2);
+      run.mockReset();
+      addRoute("later.tsx", "/later");
+      await notify("later.tsx");
+      expect(readFileSync(join(project, CONNECT_ROUTES_GEN), "utf8")).toContain(
+        '"/later"',
+      );
+    } finally {
+      report.mockRestore();
+      run.mockRestore();
+      await server.close();
+    }
+  }, 15_000);
+
+  it("drains TanStack watchChange before close and ignores later notifications", async () => {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const order: string[] = [];
+    const run = vi.spyOn(Generator.prototype, "run");
+    const server = await routeServer();
+    try {
+      await server.listen();
+      run.mockImplementation(async (event) => {
+        if (event?.type !== "update") return;
+        entered.resolve();
+        await release.promise;
+        order.push("generated");
+      });
+      const notify = () =>
+        server.environments.client.pluginContainer.watchChange(
+          join(project, HOST_ROUTES, "first.tsx"),
+          { event: "update" },
+        );
+      const generating = notify();
+      await entered.promise;
+      const closing = server.close().then(() => order.push("closed"));
+      await Promise.race([
+        closing,
+        new Promise<void>((resolve) => setTimeout(resolve, 100)),
+      ]);
+      release.resolve();
+      await Promise.all([generating, closing]);
+      expect(order).toEqual(["generated", "closed"]);
+      await notify();
+      expect(order).toEqual(["generated", "closed"]);
+    } finally {
+      release.resolve();
+      await server.close();
+      run.mockRestore();
+    }
+  }, 15000);
+
+  it("waits for the active generation on close and drops further file events", async () => {
+    const routesDir = join(project, HOST_ROUTES);
+    const config = connectRoutesGeneratorConfig(connectDir, project, routesDir);
+    const server = await createServer({
+      root: project,
+      configFile: false,
+      logLevel: "silent",
+      plugins: [connectRoutesWatcher(project, routesDir, config)],
+      server: { middlewareMode: true, ws: false, watch: null },
+    });
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const order: string[] = [];
+    const run = vi
+      .spyOn(Generator.prototype, "run")
+      .mockImplementation(async () => {
+        entered.resolve();
+        await release.promise;
+        order.push("generated");
+      });
+    try {
+      const file = join(routesDir, "hello.tsx");
+      server.watcher.emit("add", file);
+      await entered.promise;
+      server.watcher.emit("unlink", file);
+      const closing = server.close().then(() => order.push("closed"));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      release.resolve();
+      await closing;
+      expect(run).toHaveBeenCalledOnce();
+      expect(order).toEqual(["generated", "closed"]);
+    } finally {
+      release.resolve();
+      await server.close();
+      run.mockRestore();
+    }
+  });
+
   // Else a run that crawled before the folder existed writes the tree last, without it.
   it("has the router plugin's generator follow a folder its last crawl lacked", async () => {
     const routesDir = join(project, HOST_ROUTES);

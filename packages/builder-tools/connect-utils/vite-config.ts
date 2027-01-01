@@ -64,7 +64,9 @@ import {
 } from "./vite-plugins/pwa-packages.js";
 import { connectPwaPlugins, staticFilesIn } from "./vite-plugins/pwa.js";
 import { reactSelfHostPlugin } from "./vite-plugins/react-self-host.js";
+import { indexSelectorsPlugin } from "./vite-plugins/index-selectors.js";
 import { reactorWorkerDevPlugin } from "./vite-plugins/reactor-worker-dev.js";
+import { studioEnvPlugin } from "./vite-plugins/studio-env.js";
 import { connectThemeBootPlugin } from "./vite-plugins/theme-boot.js";
 import { vendorImportMapPlugin } from "./vite-plugins/vendor-import-map.js";
 
@@ -506,7 +508,12 @@ export function getConnectBaseViteConfig(options: IConnectOptions) {
     (mode === "development" && options.routes === undefined
       ? join(options.dirname, HOST_ROUTES_DIR)
       : false);
-  const routes = connectRoutes(options.dirname, mountedRoutesDir);
+  // The same scheduler owns all replacement servers in this Studio run.
+  const routes = connectRoutes(
+    options.dirname,
+    mountedRoutesDir,
+    options.scheduleRestart,
+  );
   const customShell = hasProjectAppLayout(routesDir || undefined);
   const hostStylesheet = hostStylesheetPath(options.dirname, routesDir);
 
@@ -577,6 +584,8 @@ export function getConnectBaseViteConfig(options: IConnectOptions) {
       // hook runs first and can suppress HMR updates for codegen-generated
       // files, preventing tailwind from triggering full page reloads.
       configPlugin,
+      studioEnvPlugin(options.scheduleRestart),
+      indexSelectorsPlugin(options.dirname, options.indexManifest),
       // The host's theme joins the project's style.css in the page's one build.
       hostStylesheetPlugin(options.dirname, hostStylesheet),
       phBundledPackagesPlugin({

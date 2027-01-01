@@ -28,6 +28,7 @@
  * concrete or proxy-substituted, as long as it is served under
  * `<app-base>/__reactor_worker__/`.
  */
+import { isRuntimePackage, runtimeDigest } from "./runtime-digest.js";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import {
@@ -187,10 +188,8 @@ interface WorkerBundleMeta {
 const FALLBACK_UPSTREAM_WORKER_PACKAGES = [
   "@powerhousedao/reactor",
   "@powerhousedao/reactor-browser",
+  "document-model",
 ];
-
-/** Dependency scopes whose installed dist can change the bundle's output. */
-const UPSTREAM_SCOPES = ["@powerhousedao/", "@renown/"];
 
 /**
  * Packages whose BUILT dist shapes the worker bundle's output even when
@@ -221,9 +220,7 @@ export function upstreamWorkerPackages(dirname: string): string[] {
   } catch {
     return [...FALLBACK_UPSTREAM_WORKER_PACKAGES];
   }
-  const names = Object.keys(meta.dependencies ?? {}).filter((name) =>
-    UPSTREAM_SCOPES.some((scope) => name.startsWith(scope)),
-  );
+  const names = Object.keys(meta.dependencies ?? {}).filter(isRuntimePackage);
   for (const name of FALLBACK_UPSTREAM_WORKER_PACKAGES) {
     if (!names.includes(name)) names.push(name);
   }
@@ -355,12 +352,14 @@ export function computeSourceDigest(
   }
   try {
     const stat = statSync(entryPath);
+    h.update(readFileSync(entryPath));
     h.update(`entry:${stat.size}:${Math.round(stat.mtimeMs)}\n`);
   } catch {
     h.update("entry:unstatable\n");
   }
   for (const pkg of upstreamWorkerPackages(dirname)) {
     const pkgDir = resolveWorkspacePackageDir(dirname, pkg);
+    if (pkgDir) h.update(runtimeDigest(pkgDir));
     h.update(
       `${pkg}:${pkgDir ? distDirFingerprint(join(pkgDir, "dist")) : "unresolved"}\n`,
     );

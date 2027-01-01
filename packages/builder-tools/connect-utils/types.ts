@@ -1,5 +1,6 @@
 import type { PowerhouseConfig } from "@powerhousedao/config";
 import type { PHConnectRuntimeConfig } from "@powerhousedao/shared/clis";
+import type { SelectorManifest } from "@powerhousedao/codegen/index-selectors";
 import type { CommonServerOptions } from "vite";
 
 export type IConnectOptions = {
@@ -53,6 +54,10 @@ export type IConnectOptions = {
   };
   /** Content digest of the prebuilt reactor worker dir; versions its URLs. */
   reactorWorkerVersion?: string;
+  /** Programs already checked while building the local package. */
+  indexManifest?: SelectorManifest;
+  /** Let the Studio owner serialize environment reloads with replacement and shutdown. */
+  scheduleRestart?: (restart: () => Promise<void>) => void;
 };
 
 export type ConnectCommonOptions = {

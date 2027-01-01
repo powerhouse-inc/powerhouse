@@ -1,6 +1,9 @@
 import { Generator, getConfig } from "@tanstack/router-generator";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
-import type { GeneratorPlugin } from "@tanstack/router-generator";
+import type {
+  GeneratorEvent,
+  GeneratorPlugin,
+} from "@tanstack/router-generator";
 import type { VirtualRouteNode } from "@tanstack/virtual-file-routes";
 import {
   index,
@@ -12,14 +15,18 @@ import {
 import {
   existsSync,
   mkdirSync,
+  promises as files,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
+  type BigIntStats,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
-import type { Alias, Plugin, PluginOption } from "vite";
+import { stat } from "node:fs/promises";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import type { Alias, Environment, Plugin, PluginOption } from "vite";
 import { normalizePath } from "vite";
 import { resolvePackage } from "../helpers.js";
 
@@ -155,10 +162,19 @@ const ROUTE_FILE = /\.[cm]?[jt]sx?$/;
 const isRouteEntry = (name: string) =>
   !name.startsWith(".") && !name.startsWith("-") && !/\.d\.[cm]?ts$/.test(name);
 
+function routeEntries(directory: string) {
+  try {
+    return readdirSync(directory, { withFileTypes: true });
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return [];
+    throw error;
+  }
+}
+
 /** The route files under `dir`, by path relative to it. */
 function routeFilesIn(dir: string, at = ""): string[] {
-  if (!existsSync(dir)) return [];
-  return readdirSync(join(dir, at), { withFileTypes: true })
+  return routeEntries(join(dir, at))
     .filter((entry) => isRouteEntry(entry.name))
     .flatMap((entry) => {
       const path = at ? `${at}/${entry.name}` : entry.name;
@@ -385,8 +401,9 @@ export function connectRoutesGeneratorConfig(
         enumerable: true,
       });
       importConnectRoutesByPackage(generator, generatedRouteTree);
-      followProjectRoutes(generator, inProjectRoutes);
-      renameTreePatiently(generator);
+      const relevant = followProjectRoutes(generator, inProjectRoutes);
+      useRouteFileSystem(generator);
+      coordinateRouteGeneration(generator, generatedRouteTree, relevant);
     },
   };
   // Only hosts/connect/routes/ is offered to other Connects; a host's own folder is not.
@@ -496,33 +513,118 @@ export async function generateConnectRoutes(
  * package name, which a project depends on. */
 export const CONNECT_ROUTES_SPECIFIER = "@powerhousedao/connect/routes";
 
-type TreeWriter = {
-  config: { routesDirectory: string };
-  safeFileWrite: (opts: { filePath: string; newContent: string }) => unknown;
-};
-
-// By package name, Connect's route files are a library to tsc: no rootDir error
-// and no declarations emitted. In the write, so dev regenerations do it too.
-function importConnectRoutesByPackage(generator: unknown, treeFile: string) {
-  const writer = generator as TreeWriter;
-  const write = writer.safeFileWrite.bind(writer);
-  writer.safeFileWrite = (opts) => {
-    if (resolve(opts.filePath) !== resolve(treeFile)) return write(opts);
-    const relativeDir = relative(
-      dirname(treeFile),
-      writer.config.routesDirectory,
-    );
-    const prefix = `"./${relativeDir.split(sep).join("/")}/`;
-    const newContent = opts.newContent.replace(
-      new RegExp(`${escapeRegExp(prefix)}([^"]+)\\.js"`, "g"),
-      `"${CONNECT_ROUTES_SPECIFIER}/$1"`,
-    );
-    return write({ ...opts, newContent });
+// Rewrite before TanStack compares the result with the file on disk. A
+// write-time rewrite makes every restart replace an identical tree and can
+// trigger a full page reload while the old Studio server is shutting down.
+function importConnectRoutesByPackage(generator: Generator, treeFile: string) {
+  const build = generator.buildRouteTree.bind(generator);
+  const dir = relative(dirname(treeFile), generator.config.routesDirectory);
+  const prefix = escapeRegExp(`./${dir.split(sep).join("/")}/`);
+  const route = new RegExp(`(["'])${prefix}([^"'\\r\\n]+)\\.js\\1`, "g");
+  generator.buildRouteTree = (options) => {
+    const result = build(options);
+    return {
+      ...result,
+      routeTreeContent: result.routeTreeContent.replace(
+        route,
+        `$1${CONNECT_ROUTES_SPECIFIER}/$2$1`,
+      ),
+    };
   };
 }
 
-type RenamingGenerator = {
-  fs: { rename: (from: string, to: string) => Promise<void> };
+// Vite can bundle this module into its config and re-evaluate it at every
+// restart. All copies in this process must serialize writes to a tree and
+// agree which server already validated it. Entries live only as long as
+// a write, its server, or the Studio owner that replaces that server.
+const routeState = Symbol.for("@powerhousedao/builder-tools/connect-routes/v1");
+const processState = globalThis as typeof globalThis & {
+  [routeState]?: {
+    treeWrites: Map<string, Promise<void>>;
+    validatedRoutes: WeakMap<object, string>;
+    liveMiddleware: Map<string, number>;
+  };
+};
+const { treeWrites, validatedRoutes, liveMiddleware } = (processState[
+  routeState
+] ??= {
+  treeWrites: new Map<string, Promise<void>>(),
+  validatedRoutes: new WeakMap<object, string>(),
+  liveMiddleware: new Map<string, number>(),
+});
+
+// TanStack combines errors into one message, losing their filesystem codes.
+// A cached route that disappears during stat has its own diagnostic.
+function routeReadInterrupted(error: unknown) {
+  return (
+    error instanceof Error &&
+    (/File .+ does not exist|expected (?:route file|root route) to exist at |\b(?:ENOENT|ENOTDIR):/.test(
+      error.message,
+    ) ||
+      (routeFileLocked(error) &&
+        /, (?:open|read|lstat|stat|scandir)\b/.test(error.message)))
+  );
+}
+
+function coordinateRouteGeneration(
+  generator: Generator,
+  tree: string,
+  relevant: (path: string) => boolean,
+) {
+  const run = generator.run.bind(generator);
+  // TanStack creates this directory before plugin initialization. Resolve
+  // linked project roots once, outside the Vite file event path.
+  const key = join(realpathSync.native(dirname(tree)), basename(tree));
+  let pending: { events: GeneratorEvent[]; done: Promise<void> } | undefined;
+  generator.run = (event = { type: "rerun" }) => {
+    // Combine changes only until this generator takes its next snapshot.
+    // Edits during the scan must get a fresh turn behind the active write.
+    if (pending) {
+      pending.events.push(event);
+      return pending.done;
+    }
+    const events = [event];
+    const generate = () => {
+      pending = undefined;
+      return retryRouteIO(routeReadInterrupted, async (first) => {
+        if (
+          events.length > 1 &&
+          !events.some((e) => e.type === "rerun" || relevant(e.path))
+        )
+          return;
+        await run(first && events.length === 1 ? event : undefined);
+      });
+    };
+    const previous = treeWrites.get(key) ?? Promise.resolve();
+    const current = previous.then(generate, generate);
+    treeWrites.set(key, current);
+    const done = current.finally(() => {
+      if (treeWrites.get(key) === current) treeWrites.delete(key);
+    });
+    pending = { events, done };
+    return done;
+  };
+}
+
+type RouteFileSystem = NonNullable<
+  ConstructorParameters<typeof Generator>[0]["fs"]
+>;
+
+// TanStack's default reader closes only after a successful read. A Windows
+// byte-range lock can interrupt readFile after open has already succeeded.
+const readRouteFile: RouteFileSystem["readFile"] = async (path) => {
+  const handle = await files.open(path, "r").catch((error: unknown) => {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT")
+      return undefined;
+    throw error;
+  });
+  if (!handle) return "file-not-existing";
+  try {
+    const stat = await handle.stat({ bigint: true });
+    return { stat, fileContent: await handle.readFile("utf8") };
+  } finally {
+    await handle.close();
+  }
 };
 
 /** Windows refuses a rename onto a file another process holds open. */
@@ -531,29 +633,35 @@ function isHeldOpen(error: unknown) {
   return code === "EPERM" || code === "EBUSY" || code === "EACCES";
 }
 
-const RENAME_PATIENCE_MS = 2000;
+// Allow the same two-second backoff for route batches and temporarily
+// locked output files. A slow initial generation must still get a retry.
+const ROUTE_IO_PATIENCE_MS = 2000;
 
-// The generator writes the tree to a temporary file and renames it into place,
-// once. On Windows a scanner that still holds the tree just written, or the
-// router plugin's generator writing it too, fails that rename with EPERM; this
-// retries with backoff for about two seconds, as ph-cli's staging does.
-function renameTreePatiently(generator: unknown) {
-  const writer = generator as RenamingGenerator;
+async function retryRouteIO(
+  interrupted: (error: unknown) => boolean,
+  perform: (first: boolean) => Promise<void>,
+) {
+  let deadline: number | undefined;
+  for (let wait = 20; ; wait = Math.min(wait * 2, 400)) {
+    try {
+      await perform(deadline === undefined);
+      return;
+    } catch (error) {
+      deadline ??= Date.now() + ROUTE_IO_PATIENCE_MS;
+      if (!interrupted(error) || Date.now() + wait > deadline) throw error;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+}
+
+// A scanner or a second process can still hold the last tree open on Windows.
+function useRouteFileSystem(generator: unknown) {
+  const writer = generator as { fs: RouteFileSystem };
   const rename = writer.fs.rename.bind(writer.fs);
   writer.fs = {
     ...writer.fs,
-    rename: async (from, to) => {
-      const deadline = Date.now() + RENAME_PATIENCE_MS;
-      for (let wait = 20; ; wait = Math.min(wait * 2, 400)) {
-        try {
-          await rename(from, to);
-          return;
-        } catch (error) {
-          if (!isHeldOpen(error) || Date.now() + wait > deadline) throw error;
-          await new Promise((resolve) => setTimeout(resolve, wait));
-        }
-      }
-    },
+    readFile: readRouteFile,
+    rename: (from, to) => retryRouteIO(isHeldOpen, () => rename(from, to)),
   };
 }
 
@@ -569,7 +677,8 @@ function followProjectRoutes(
   const checker = generator as RelevanceCheck;
   const relevant = checker.isFileRelevantForRouteTreeGeneration.bind(checker);
   checker.isFileRelevantForRouteTreeGeneration = (file) =>
-    relevant(file) || inProjectRoutes(file);
+    inProjectRoutes(file) || relevant(file);
+  return checker.isFileRelevantForRouteTreeGeneration;
 }
 
 // The plugin checks only leaf routes; a layout twice, e.g. settings.tsx, shows as one import name twice.
@@ -698,6 +807,28 @@ function dropsOf(
   return { file, messages };
 }
 
+// TanStack logs rejections in every watchChange call. A burst can share
+// one scan, so let the first notification report it and let the others
+// wait for that same scan. Build checks and direct callers still reject.
+const reportWatchBatches: GeneratorPlugin = {
+  name: "ph-connect-watch-batches",
+  init: ({ generator }) => {
+    const run = generator.run.bind(generator);
+    const following = new WeakMap<Promise<void>, Promise<void>>();
+    generator.run = (event) => {
+      const scan = run(event);
+      if (!event || event.type === "rerun") return scan;
+      const pending = following.get(scan);
+      if (pending) return pending;
+      following.set(
+        scan,
+        scan.catch(() => {}),
+      );
+      return scan;
+    };
+  },
+};
+
 /** Warns, as Studio regenerates the tree, about each route file it rewrites. */
 function dropsPlugin(
   projectRoot: string,
@@ -779,6 +910,7 @@ export function connectRouteFileDeps(connectDir: string): string[] {
 export function connectRoutes(
   projectRoot: string,
   routesDir: string | false | undefined = resolveConnectRoutesDir(projectRoot),
+  studio?: object,
 ): ConnectRoutes {
   const connectDir = connectDirOf(projectRoot);
   const find = ROUTE_TREE_FIND;
@@ -799,10 +931,12 @@ export function connectRoutes(
     routesDir,
   );
   mkdirSync(dirname(config.generatedRouteTree), { recursive: true });
-  const check: Plugin = {
-    name: "ph-connect-routes-check",
-    buildStart: () => generateConnectRoutes(projectRoot, routesDir, config),
-  };
+  const { check, watcher, trackRouter } = routeTreePlugins(
+    projectRoot,
+    routesDir,
+    config,
+    studio,
+  );
   return {
     aliases: [
       { find, replacement: config.generatedRouteTree },
@@ -816,18 +950,44 @@ export function connectRoutes(
     plugins: [
       check,
       // Before react(): it splits route files ahead of the JSX transform.
-      tanstackRouter({
-        ...config,
-        plugins: [
-          ...(config.plugins ?? []),
-          dropsPlugin(projectRoot, routesDir, config.routesDirectory),
-        ],
-      }),
-      connectRoutesWatcher(projectRoot, routesDir, config),
+      trackRouter(
+        tanstackRouter({
+          ...config,
+          plugins: [
+            ...(config.plugins ?? []),
+            dropsPlugin(projectRoot, routesDir, config.routesDirectory),
+            reportWatchBatches,
+          ],
+        }),
+      ),
+      watcher,
     ],
     dedupe: ["@tanstack/react-router"],
     include,
   };
+}
+
+// Vite's initial crawl can absorb adds and removals even after "ready" and
+// restart(). Check just the project route directories once a second. When
+// polling, Vite calls unwatchFile(path) on close, which can remove another
+// server's subscription. Give each server its own check instead.
+function folderStamp(info?: BigIntStats) {
+  return info && [info.ino, info.mtimeNs, info.ctimeNs].join("/");
+}
+
+function routeFolders(routesDir: string) {
+  const folders = new Map<string, string | undefined>();
+  function visit(dir: string) {
+    const info = statSync(dir, { bigint: true, throwIfNoEntry: false });
+    folders.set(dir, folderStamp(info));
+    if (!info?.isDirectory()) return;
+    for (const entry of routeEntries(dir)) {
+      if (entry.isDirectory() && isRouteEntry(entry.name))
+        visit(join(dir, entry.name));
+    }
+  }
+  visit(routesDir);
+  return folders;
 }
 
 /** Dev: rewrites the tree as files and folders under the routes folder come and
@@ -837,24 +997,253 @@ export function connectRoutesWatcher(
   routesDir: string,
   config: ReturnType<typeof connectRoutesGeneratorConfig>,
 ): Plugin {
+  return routeTreePlugins(projectRoot, routesDir, config).watcher;
+}
+
+// The generator can combine several filesystem errors into one Error without
+// a code. Never turn a collision or a malformed route into a successful build.
+function routeFileLocked(error: unknown): boolean {
+  if (Array.isArray(error))
+    return error.length > 0 && error.every(routeFileLocked);
+  if (!(error instanceof Error)) return false;
+  if (error instanceof AggregateError) return routeFileLocked(error.errors);
+  if (error.cause !== undefined) return routeFileLocked(error.cause);
+  if (isHeldOpen(error)) return true;
+  // TanStack joins failures with a comma. A comma in a quoted file name
+  // does not end the diagnostic. Require a lock for every failed route.
+  return error.message
+    .split(/(?<='),|,(?=(?:EBUSY|EPERM|EACCES):)/)
+    .every((message) =>
+      /^(?:EPERM|EBUSY|EACCES): [^,\n]*, (?:open|read|lstat|stat|scandir|rename|write|unlink)(?: '[^\r\n]*')?$/.test(
+        message,
+      ),
+    );
+}
+
+function routeTreePlugins(
+  projectRoot: string,
+  routesDir: string,
+  config: ReturnType<typeof connectRoutesGeneratorConfig>,
+  studio?: object,
+) {
   const inRoutes = inRoutesDir(projectRoot, routesDir);
-  return {
+  const sessions = new WeakMap<
+    Environment,
+    {
+      accept(): void;
+      start(): Promise<void> | undefined;
+      close(): Promise<void>;
+      recover(error: unknown): boolean;
+    }
+  >();
+  // Vite does not include watchChange in its shutdown barrier. TanStack
+  // runs its own generator there, independently of our directory watcher.
+  // Tie each change to the environment that started it: a replacement
+  // server can already be writing the same tree when this one closes.
+  const changes = new WeakMap<Environment, Set<Promise<unknown>>>();
+  const closing = new WeakSet<Environment>();
+  function trackRouter(router: Plugin | Plugin[]) {
+    return [router].flat().map((plugin) => {
+      const hook = plugin.watchChange;
+      if (!hook) return plugin;
+      const handler = typeof hook === "function" ? hook : hook.handler;
+      const tracked: Plugin["watchChange"] = async function (id, event) {
+        const owner = this.environment;
+        if (closing.has(owner)) return;
+        let pending = changes.get(owner);
+        if (!pending) {
+          pending = new Set();
+          changes.set(owner, pending);
+        }
+        const task = Promise.resolve(handler.call(this, id, event));
+        pending.add(task);
+        try {
+          await task;
+        } finally {
+          pending.delete(task);
+        }
+      };
+      return {
+        ...plugin,
+        watchChange:
+          typeof hook === "function" ? tracked : { ...hook, handler: tracked },
+      };
+    });
+  }
+  const check: Plugin = {
+    name: "ph-connect-routes-check",
+    async buildStart() {
+      try {
+        await generateConnectRoutes(projectRoot, routesDir, config);
+      } catch (error) {
+        if (!sessions.get(this.environment)?.recover(error)) throw error;
+      }
+      sessions.get(this.environment)?.accept();
+    },
+  };
+  const watcher: Plugin = {
     name: "ph-connect-routes-watcher",
     apply: "serve",
     configureServer(server) {
       const { logger } = server.config;
+      const tree = config.generatedRouteTree;
+      // Studio preserves its scheduler. Vite preserves its HTTP middleware
+      // stack, but in middleware mode validates a replacement before the
+      // swap. Only a still-live server can vouch for that configuration.
+      const owner = () => studio ?? server.middlewares;
+      const source = JSON.stringify([
+        server.config.configFile,
+        tree,
+        routesDir,
+        config.routesDirectory,
+      ]);
+      const middleware =
+        !studio && server.config.server.middlewareMode ? source : undefined;
+      let checked = false;
+      const events = ["add", "unlink", "addDir", "unlinkDir"] as const;
+      const { watcher } = server;
+      let closed = false;
+      let started = false;
+      let queued = false;
       let queue = Promise.resolve();
-      const onEvent = (file: string) => {
-        if (!inRoutes(file)) return;
-        queue = queue
-          .then(() => generateConnectRoutes(projectRoot, routesDir, config))
-          .catch((error: Error) => logger.error(`[connect] ${error.message}`));
-      };
-      for (const event of ["add", "unlink", "addDir", "unlinkDir"] as const) {
-        server.watcher.on(event, onEvent);
+      const watching = server.config.server.watch !== null;
+      let folders: ReturnType<typeof routeFolders> | undefined;
+      let timer: NodeJS.Timeout | undefined;
+      let retryPending = false;
+      let reportedLock = false;
+
+      function retry(error: unknown) {
+        if (closed || !watching || !routeFileLocked(error)) return false;
+        retryPending = true;
+        if (!reportedLock) {
+          reportedLock = true;
+          logger.warn(
+            `[connect] Route files are busy. Studio will retry automatically. ${String(error)}`,
+          );
+        }
+        return true;
       }
+
+      if (watching) {
+        try {
+          folders = routeFolders(routesDir);
+        } catch (error) {
+          if (!retry(error)) throw error;
+        }
+      }
+
+      function schedule() {
+        if (closed || queued) return;
+        queued = true;
+        queue = queue
+          .then(async () => {
+            queued = false;
+            if (closed) return;
+            retryPending = false;
+            if (watching) folders = routeFolders(routesDir);
+            await generateConnectRoutes(projectRoot, routesDir, config);
+            reportedLock = false;
+          })
+          .catch((error: unknown) => {
+            if (!closed && !retry(error)) {
+              reportedLock = false;
+              logger.error(
+                `[connect] ${error instanceof Error ? error.message : String(error)}`,
+              );
+            }
+          });
+      }
+
+      async function check() {
+        if (!watching) return;
+        // A failed write can leave every directory stamp unchanged. Keep
+        // the retry independent of further file events and stop it at close.
+        if (retryPending) schedule();
+        const before = folders;
+        for (const [dir, stamp] of before ?? []) {
+          const info = await stat(dir, { bigint: true }).catch(() => undefined);
+          if (before !== folders) break;
+          if (stamp !== folderStamp(info)) {
+            schedule();
+            break;
+          }
+        }
+        if (!closed) timer = setTimeout(() => void check(), 1000).unref();
+      }
+
+      const onEvent = (file: string) => {
+        if (inRoutes(file)) schedule();
+      };
+      for (const event of events) watcher.on(event, onEvent);
+      sessions.set(server.environments.client, {
+        accept() {
+          if (!watching || closed || checked) return;
+          checked = true;
+          if (middleware)
+            liveMiddleware.set(
+              middleware,
+              (liveMiddleware.get(middleware) ?? 0) + 1,
+            );
+          else validatedRoutes.set(owner(), source);
+        },
+        recover(error) {
+          const resuming = middleware
+            ? liveMiddleware.has(middleware)
+            : validatedRoutes.get(owner()) === source;
+          if (resuming && existsSync(tree) && retry(error)) return true;
+          if (middleware && !checked) {
+            // Vite discards a rejected middleware server without closing it.
+            // Its close waits for this buildStart, so let the hook reject first.
+            void server.close().catch((cause: unknown) => {
+              logger.error(
+                `[connect] Failed to close rejected server: ${String(cause)}`,
+              );
+            });
+          }
+          return false;
+        },
+        start() {
+          if (started || closed) return;
+          started = true;
+          // The standalone watcher can start after TanStack's scan and
+          // miss an edit already reflected in its first directory stamps.
+          // The full plugin already ran its own buildStart check.
+          if (watching && !checked) schedule();
+          void check();
+          return queue;
+        },
+        close() {
+          if (closed) return queue;
+          closed = true;
+          if (checked && middleware) {
+            const count = liveMiddleware.get(middleware) ?? 0;
+            if (count > 1) liveMiddleware.set(middleware, count - 1);
+            else liveMiddleware.delete(middleware);
+          }
+          folders = undefined;
+          clearTimeout(timer);
+          for (const event of events) watcher.off(event, onEvent);
+          return queue;
+        },
+      });
+    },
+    buildStart: {
+      order: "post",
+      sequential: true,
+      handler() {
+        return sessions.get(this.environment)?.start();
+      },
+    },
+    async closeBundle() {
+      const owner = this.environment;
+      closing.add(owner);
+      await Promise.all([
+        sessions.get(owner)?.close(),
+        Promise.allSettled([...(changes.get(owner) ?? [])]),
+      ]);
     },
   };
+  return { check, watcher, trackRouter };
 }
 
 const ROUTER_PACKAGES =

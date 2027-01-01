@@ -348,6 +348,7 @@ describe("upstreamWorkerPackages", () => {
       expect(upstreamWorkerPackages(bare)).toEqual([
         "@powerhousedao/reactor",
         "@powerhousedao/reactor-browser",
+        "document-model",
       ]);
     } finally {
       rmSync(bare, { recursive: true, force: true });
@@ -374,6 +375,19 @@ describe("computeSourceDigest", () => {
 
   afterAll(() => {
     rmSync(fixtureDir, { recursive: true, force: true });
+  });
+
+  it("tracks a same-version replacement of the installed selector executor", () => {
+    const dist = join(fixtureDir, "node_modules/document-model/dist");
+    mkdirSync(dist, { recursive: true });
+    const executor = join(dist, "index-selector-host.js");
+    function fingerprint(symbol: string) {
+      writeFileSync(executor, "export const " + symbol + " = 1;");
+      utimesSync(executor, 1000, 1000);
+      return computeSourceDigest(fixtureDir, entryPath);
+    }
+    const before = fingerprint("Before");
+    expect(fingerprint("After_")).not.toBe(before);
   });
 
   it("is deterministic for identical inputs", () => {

@@ -51,6 +51,7 @@ export function reactorWorkerDevPlugin(
   } = {},
 ): Plugin {
   let base = "/";
+  let viteClient: string | undefined;
   let building: Promise<PrebuiltReactorWorker | null> | null = null;
   let packagesBuilding: Promise<string | null> | null = null;
 
@@ -110,6 +111,25 @@ export function reactorWorkerDevPlugin(
     apply: "serve",
     configResolved(config) {
       base = config.base;
+    },
+    async buildStart() {
+      viteClient = (await this.resolve("/@vite/client"))?.id;
+    },
+    load(id) {
+      if (id !== viteClient || this.environment.name !== "client") return;
+      // Live model imports can bring Vite's client into the reactor worker.
+      // Vite 8.3.8 reads document for every CSS update, even in workers.
+      // It applies the same payload after vite:beforeUpdate. Remove this
+      // wrapper when the client checks for a document before updating links.
+      const workerPath = REACTOR_WORKER_URL_PREFIX + REACTOR_WORKER_ENTRY;
+      return `export * from "/@vite/client?ph-original";
+        if (typeof document === "undefined" &&
+            globalThis.location?.pathname.endsWith(${JSON.stringify(workerPath)}) &&
+            import.meta.hot) {
+          import.meta.hot.on("vite:beforeUpdate", payload => {
+            payload.updates = payload.updates.filter(update => update.type !== "css-update");
+          });
+        }`;
     },
     configureServer(server) {
       const prefixes = [

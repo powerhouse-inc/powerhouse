@@ -316,6 +316,43 @@ describe("prebuildConnectVendor default base", () => {
 describe("vendor cache key", () => {
   beforeAll(requireBuiltBundle);
 
+  it("rebuilds installed runtime exports at the same package version", async () => {
+    const pkg = mkdtempSync(
+      join(DIRNAME, "node_modules/@powerhousedao/vendor-cache-fixture-"),
+    );
+    try {
+      const name = "@powerhousedao/" + pkg.split(sep).at(-1);
+      const options = {
+        dirname: DIRNAME,
+        include: [name],
+        vendorDir: join(dir, "runtime"),
+      };
+      const entry = join(pkg, "dist", "entry.js");
+      mkdirSync(join(pkg, "dist"));
+      writeFileSync(
+        join(pkg, "package.json"),
+        JSON.stringify({
+          name,
+          type: "module",
+          version: "1.0.0",
+          exports: { ".": "./dist/entry.js" },
+        }),
+      );
+      async function bundle(symbol: string) {
+        writeFileSync(entry, "export const " + symbol + " = 1;");
+        utimesSync(entry, 1000, 1000);
+        const vendor = await prebuildConnectVendor(options);
+        expect(vendor?.versions[name]).toBe("1.0.0");
+        const url = vendor!.imports[name].slice("/__vendor__/".length);
+        return readFileSync(join(options.vendorDir, url), "utf8");
+      }
+      expect(await bundle("Before")).toContain("Before");
+      expect(await bundle("After_")).toContain("After_");
+    } finally {
+      rmSync(pkg, { recursive: true, force: true });
+    }
+  }, 480_000);
+
   it("rebuilds when the base or NODE_ENV changes", async () => {
     const vendorDir = join(dir, "key");
     const build = (base: string, nodeEnv: "development" | "production") =>

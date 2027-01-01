@@ -46,6 +46,12 @@ describe("CONNECT_ROUTE_FILE_DEPS", () => {
     );
   });
 
+  it("prebundles CommonJS imports reachable only from the selector worker", () => {
+    expect(connectOptimizeDeps("/p", false, []).include).toContain(
+      "document-model > @powerhousedao/shared/definition",
+    );
+  });
+
   it("keeps the route tree out of pre-bundled deps, as live project modules", () => {
     expect(
       connectOptimizeDeps("/p", false, []).rolldownOptions?.external,

@@ -29,6 +29,7 @@
  * vendor URLs, and serves the bundle. With Connect vendored, the dev server only
  * processes the project's own `main` + local package; HMR for them is unaffected.
  */
+import { isRuntimePackage, runtimeDigest } from "./runtime-digest.js";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -163,7 +164,7 @@ export async function prebuildConnectVendor(
   // resolved versions are part of the key (not just the specifier lists).
   // One dist walk per linked package for both the versions and the digest.
   const stamps = new Map<string, string>();
-  const versions = resolveDepVersions(
+  const { versions, runtime } = resolveDepVersions(
     options.dirname,
     [...include, ...external],
     stamps,
@@ -176,6 +177,7 @@ export async function prebuildConnectVendor(
   const versionDigest = resolveVersionDigest(versions, own, stamps, {
     base,
     nodeEnv,
+    runtime,
   });
 
   try {
@@ -325,9 +327,10 @@ function resolveDepVersions(
   dirname: string,
   specs: string[],
   stamps = new Map<string, string>(),
-): Record<string, string> {
+) {
   const req = createRequire(join(dirname, "noop.js"));
   const seen: Record<string, string> = {};
+  const runtime = new Map<string, string>();
   let selfMeta: { name?: string; version?: string } | null = null;
   for (const spec of specs) {
     const { pkg } = parsePkg(spec);
@@ -348,6 +351,7 @@ function resolveDepVersions(
       typeof selfMeta.version === "string"
     ) {
       version = selfMeta.version;
+      if (isRuntimePackage(pkg)) runtime.set(pkg, runtimeDigest(dirname));
     } else {
       version = "missing";
       try {
@@ -357,6 +361,7 @@ function resolveDepVersions(
         ) as { version?: string };
         version =
           String(meta.version ?? "unknown") + cachedStamp(stamps, pkgRoot);
+        if (isRuntimePackage(pkg)) runtime.set(pkg, runtimeDigest(pkgRoot));
       } catch {
         try {
           const entry = req.resolve(spec);
@@ -370,6 +375,7 @@ function resolveDepVersions(
                 readFileSync(join(dir, "package.json"), "utf8"),
               ) as { version?: string };
               version = String(meta.version ?? "unknown");
+              if (isRuntimePackage(pkg)) runtime.set(pkg, runtimeDigest(dir));
               break;
             }
             const parent = pathDirname(dir);
@@ -383,7 +389,7 @@ function resolveDepVersions(
     }
     seen[pkg] = version;
   }
-  return seen;
+  return { versions: seen, runtime };
 }
 
 // Hash the resolved version of each spec's owning package (from its installed
@@ -394,7 +400,11 @@ export function resolveVersionDigest(
   versions: Record<string, string>,
   own: Record<string, string>,
   stamps: Map<string, string>,
-  build: { base: string; nodeEnv: string },
+  build: {
+    base: string;
+    nodeEnv: string;
+    runtime?: ReadonlyMap<string, string>;
+  },
 ): string {
   const h = createHash("sha256");
   // The base is baked into emitted asset/preload URLs, NODE_ENV into the code.
@@ -406,6 +416,8 @@ export function resolveVersionDigest(
     .digest("hex");
   h.update(`worker:${workerHash}\n`);
   for (const pkg of Object.keys(versions).sort()) {
+    const source = build.runtime?.get(pkg);
+    if (source) h.update("runtime:" + source + "\n");
     h.update(`${pkg}@${versions[pkg]}\n`);
   }
   // Own deps resolve outside the project; their real path carries the version.

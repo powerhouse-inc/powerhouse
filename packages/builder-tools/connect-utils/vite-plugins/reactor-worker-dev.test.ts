@@ -2,6 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Writable } from "node:stream";
+import { Worker } from "node:worker_threads";
+import { createServer } from "vite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as reactorWorkerBuild from "../reactor-worker-build.js";
 import { prebuildReactorWorker } from "../reactor-worker-build.js";
@@ -98,6 +100,96 @@ describe("reactorWorkerDevPlugin", () => {
   afterEach(() => {
     rmSync(outDir, { recursive: true, force: true });
     vi.mocked(prebuildReactorWorker).mockReset();
+  });
+
+  it("keeps stylesheet updates on the page and JS updates in the reactor worker", async () => {
+    mkdirSync(join(outDir, "document-models"));
+    writeFileSync(
+      join(outDir, "document-models/index.ts"),
+      `import { ErrorOverlay } from "/@vite/client";
+      if (typeof ErrorOverlay !== "function") throw Error("Missing Vite client exports");
+      if (import.meta.hot) {
+        import.meta.hot.on("vite:afterUpdate", ({updates}) =>
+          import.meta.hot.send("ph:applied", updates.map(update => update.type)));
+        import.meta.hot.send("ph:ready");
+      }`,
+    );
+    const server = await createServer({
+      root: outDir,
+      base: "/studio/",
+      configFile: false,
+      logLevel: "silent",
+      server: { host: "127.0.0.1", port: 0, watch: null },
+      optimizeDeps: { noDiscovery: true },
+      plugins: [reactorWorkerDevPlugin(outDir)],
+    });
+    try {
+      await server.listen();
+      const url = server.resolvedUrls!.local[0];
+      // Node doesn't import HTTP URLs. Give its synchronous loader Vite's
+      // transformed graph so the real client connects to the real server.
+      const modules = new Map<string, string>();
+      const paths = new Set(["/document-models/index.ts", "/@vite/client"]);
+      const graph = server.environments.client.moduleGraph;
+      for (const path of paths) {
+        const result = await server.transformRequest(path);
+        const node = await graph.getModuleByUrl(path);
+        if (!result || !node) throw new Error(`Missing Vite module ${path}`);
+        modules.set(new URL(path.slice(1), url).href, result.code);
+        for (const dependency of node.importedModules)
+          paths.add(dependency.url);
+      }
+      server.ws.on("ph:ready", () => {
+        const update = (path: string) => ({
+          path,
+          acceptedPath: path,
+          timestamp: 1,
+        });
+        server.ws.send({
+          type: "update",
+          updates: [
+            { type: "css-update", ...update("/style.css") },
+            { type: "js-update", ...update("/other.js") },
+          ],
+        });
+      });
+      for (const page of [false, true]) {
+        const applied = Promise.withResolvers<unknown>();
+        server.ws.on("ph:applied", applied.resolve);
+        const worker = new Worker(
+          `const {workerData: {url, modules, page}} = require("node:worker_threads");
+           require("node:module").registerHooks({
+             resolve(id, {parentURL}) {
+               return { url: new URL(id, parentURL).href, shortCircuit: true };
+             },
+             load(url) {
+               return {format: "module", source: modules.get(url), shortCircuit: true};
+             },
+           });
+           globalThis.location = new URL(page ? "" : "__reactor_worker__/reactor.worker.js", url);
+           if (page) globalThis.document = {querySelector: () => null, querySelectorAll: () => [], addEventListener() {}};
+           import(url + "document-models/index.ts");`,
+          { workerData: { url, modules, page }, eval: true, execArgv: [] },
+        );
+        worker.once("error", applied.reject);
+        const timer = setTimeout(
+          () => applied.reject(new Error("Vite did not apply the update")),
+          3000,
+        );
+        try {
+          expect(await applied.promise).toEqual(
+            page ? ["css-update", "js-update"] : ["js-update"],
+          );
+          expect(server.ws.clients.size).toBe(1);
+        } finally {
+          clearTimeout(timer);
+          server.ws.off("ph:applied", applied.resolve);
+          await worker.terminate();
+        }
+      }
+    } finally {
+      await server.close();
+    }
   });
 
   it("serves worker-meta.json as uncached JSON carrying the digest", async () => {

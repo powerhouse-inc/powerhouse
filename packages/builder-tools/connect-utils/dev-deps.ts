@@ -28,6 +28,9 @@ export function connectOptimizeDeps(
       : {}),
     include: [
       "document-model",
+      // Vite's page scan does not enter the selector worker. Its transitive
+      // CommonJS imports need the same conversion as page dependencies.
+      "document-model > @powerhousedao/shared/definition",
       "zod",
       "@powerhousedao/design-system/connect",
       "@powerhousedao/reactor-browser",
