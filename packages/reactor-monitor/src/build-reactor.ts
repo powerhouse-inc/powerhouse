@@ -97,20 +97,23 @@ const MONITOR_ACCESS: InspectorAccess = { admin: true, sql: true };
 const REACTOR_STOP_MS = 5_000;
 
 async function settleWithin(
-  work: Promise<unknown>,
+  work: Promise<boolean>,
   timeoutMs: number,
-): Promise<void> {
+): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const expired = new Promise<void>((resolve) => {
+  const expired = new Promise<boolean>((resolve) => {
     timer = setTimeout(() => {
       console.error(
         `[reactor-monitor] reactor stop did not finish within ${timeoutMs}ms`,
       );
-      resolve();
+      resolve(false);
     }, timeoutMs);
   });
-  await Promise.race([work, expired]);
-  clearTimeout(timer);
+  try {
+    return await Promise.race([work, expired]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** True only when the store is known closed; as Connect's `closeWithin`. */
@@ -180,6 +183,7 @@ export async function buildMonitorReactor(
   let db: Kysely<Database> | undefined;
   let localChannelPorts: LocalChannelPortRegistry | undefined;
   let module: InProcessReactorClientModule;
+  let syncStopped = Promise.resolve();
   try {
     const models = options.documentModelModules ?? baseDocumentModels;
     const localOnly = isLocalOnlySync(options.localSync);
@@ -196,6 +200,7 @@ export async function buildMonitorReactor(
         : undefined;
 
     const reactorBuilder = new ReactorBuilder()
+      .withShutdownHook(() => syncStopped)
       .withDocumentModelSources(models)
       .withExecutorConfig({ featureFlags: options.featureFlags ?? {} });
 
@@ -283,8 +288,7 @@ export async function buildMonitorReactor(
           console.error("[reactor-monitor] attachment shutdown failed:", error);
         }
       }
-      const stopping = (async () => {
-        // The reactor's kill() does not stop sync.
+      syncStopped = (async () => {
         const sync = rm?.syncModule?.syncManager;
         if (sync) {
           try {
@@ -294,15 +298,25 @@ export async function buildMonitorReactor(
           }
         }
         localChannelPorts?.close();
-        try {
-          await module.reactor.kill().completed;
-        } catch (error) {
-          console.error("[reactor-monitor] reactor kill failed:", error);
-        }
       })();
-      await settleWithin(stopping, options.stopTimeoutMs ?? REACTOR_STOP_MS);
+      const stopping = (async () => {
+        try {
+          if (rm) {
+            await rm.shutdown();
+            return true;
+          }
+          await Promise.all([syncStopped, module.reactor.kill().completed]);
+        } catch (error) {
+          console.error("[reactor-monitor] reactor shutdown failed:", error);
+        }
+        return false;
+      })();
+      const destroyed = await settleWithin(
+        stopping,
+        options.stopTimeoutMs ?? REACTOR_STOP_MS,
+      );
       try {
-        await database?.destroy();
+        if (!destroyed) await database?.destroy();
       } catch (error) {
         console.error("[reactor-monitor] database destroy failed:", error);
       }

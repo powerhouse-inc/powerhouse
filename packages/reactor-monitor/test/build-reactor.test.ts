@@ -170,8 +170,12 @@ describe("buildMonitorReactor", () => {
       storage: { kind: "idb" },
     });
 
-    await reactor.shutdown();
-
+    const owner = reactor.module.reactorModule!;
+    const hook = vi.spyOn(owner, "shutdown");
+    const destroy = vi.spyOn(owner.database, "destroy");
+    await Promise.all([reactor.shutdown(), reactor.shutdown()]);
+    expect(hook).toHaveBeenCalledTimes(1);
+    expect(destroy).toHaveBeenCalledTimes(1);
     expect(reactor.pg.closed).toBe(true);
     await expect(reactor.dbQuery.queryDb("select 1")).rejects.toThrow();
   });
