@@ -2,6 +2,7 @@
 import {
   Property,
   ReactorAccessDeniedError,
+  type IndexQueryMethods,
   type PropertyContext,
   type ReactorReadClient,
 } from "@powerhousedao/pieces-framework";
@@ -13,7 +14,7 @@ import {
 import { documentOptions } from "../../reactor/lib/reactor.js";
 
 // The document reads the AI actions make; they never query an index.
-export type DocumentReader = Omit<ReactorReadClient, "query">;
+export type DocumentReader = Omit<ReactorReadClient, keyof IndexQueryMethods>;
 
 // Bounds one step's prompt; each view is trimmed on its own.
 export const MAX_DOCUMENTS = 50;

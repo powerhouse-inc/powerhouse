@@ -1,4 +1,9 @@
-import { createAction, Property } from "@powerhousedao/pieces-framework";
+import {
+  createAction,
+  Property,
+  type IndexQueryResult,
+} from "@powerhousedao/pieces-framework";
+import { IndexQueryError, indexTransportError } from "document-model";
 
 const BLOCK = "index-query";
 
@@ -44,14 +49,41 @@ export const indexQueryAction = createAction({
       query,
       variables: variablesOf(config.variables),
     });
-    if (result.errors?.length) {
-      throw new Error(
-        `The index "${subgraph}" refused the query: ${result.errors.map((e) => e.message).join("; ")}`,
-      );
-    }
-    return result.data ?? {};
+    return checkedData(result);
   },
 });
+
+function checkedData(result: IndexQueryResult | null | undefined) {
+  if (result?.errors !== undefined) {
+    const managed = indexTransportError(result.errors);
+    if (managed) throw managed;
+    if (
+      !Array.isArray(result.errors) ||
+      result.errors.some(
+        (issue: unknown) =>
+          !issue ||
+          typeof issue !== "object" ||
+          !("message" in issue) ||
+          !issue.message ||
+          typeof issue.message !== "string" ||
+          ("extensions" in issue && issue.extensions !== undefined),
+      )
+    )
+      throw new IndexQueryError("INDEX_UNAVAILABLE");
+    if (result.errors.length) {
+      const errors = result.errors.map(({ message }) => ({ message }));
+      throw Object.assign(new Error(errors[0].message), { errors });
+    }
+  }
+  if (
+    !result?.data ||
+    typeof result.data !== "object" ||
+    Array.isArray(result.data)
+  ) {
+    throw new IndexQueryError("INDEX_UNAVAILABLE");
+  }
+  return result.data;
+}
 
 /** The variables prop as an object: JSON text from a template, or the object itself. */
 function variablesOf(value: unknown): Record<string, unknown> | undefined {
