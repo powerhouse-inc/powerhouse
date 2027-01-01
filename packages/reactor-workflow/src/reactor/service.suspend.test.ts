@@ -91,6 +91,7 @@ describe("suspend and resume", () => {
     const pin = await (await store()).getRunPin(runId);
     expect(pin?.definition_hash).toBeTruthy();
     expect(pin?.definition_scope_hash).toBeTruthy();
+    expect(pin?.index_host_initiated).toBe(0);
     const before = await steps(runId);
     expect(before.first?.status).toBe("SUCCEEDED");
     expect(before.gate?.status).toBe("WAITING");

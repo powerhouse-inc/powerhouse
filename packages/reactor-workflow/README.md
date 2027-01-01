@@ -303,14 +303,19 @@ the request settles. The boot document models reach the child on fork as
 up with a `model-entries` host call the first time a piece asks for it. Either
 way the model is imported on first use.
 
-`ctx.reactor.query` is served the same way, by the host's optional
-`queryIndex` dep (`WorkflowRuntimeHostDeps`): a read of a read-model index the
-host registers as a GraphQL subgraph, run in the host process as the run user,
-so the index's own access rules decide as they do over HTTP. A host that hands
-over no `queryIndex` refuses the method by name, and a run with no user is
-refused under enforcement like every other read. Switchboard answers it from
-the GraphQL manager (`executeSubgraph`), so a piece never needs the
-switchboard's URL or a bearer of its own to read an index.
+`ctx.reactor.query` reads a registered GraphQL subgraph. Check `errors` before
+using `data`, even when the response contains both. For a declared model index,
+`await ctx.reactor.queryIndex(handle, options)` requires a complete, strict
+page. A failed or partial lookup throws, so a piece can use an empty page to
+decide whether to create a record. A page with another result has a `next()`
+method that repeats the original read under the step's deadline.
+
+Both calls run through the host's optional `queryIndex` dependency. Switchboard
+uses the GraphQL manager's workflow route and the verified run user's address
+and app key. With enforcement on, a run without that user gets no access.
+With enforcement explicitly off, a recorded host-initiated run may use the host
+identity or an admitted anonymous context. An expired session or lost user
+cannot switch to the host identity. A piece needs neither a URL nor a bearer.
 
 ## Blocks
 

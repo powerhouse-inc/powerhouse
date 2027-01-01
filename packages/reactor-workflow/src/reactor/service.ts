@@ -211,6 +211,7 @@ import {
 } from "./piece-store-port.js";
 import {
   currentAttachmentOrigins,
+  currentHostInitiated,
   currentRunUser,
   currentWorkflowId,
   runScopeStats,
@@ -222,6 +223,7 @@ import {
   assertConnectionReadable,
   assertReactorConnectionsReadable,
   authEnforced,
+  resolveRunAccess,
 } from "./reactor-access.js";
 import {
   accessDenied,
@@ -3401,7 +3403,13 @@ export class WorkflowRuntimeService {
         currentRunUser() ?? null,
       ),
     );
-    return reactorTap(this.host, base, runJournal(), {}, this.telemetry);
+    return reactorTap(
+      this.host,
+      { ...base, hostInitiated: currentHostInitiated() },
+      runJournal(),
+      {},
+      this.telemetry,
+    );
   }
 
   // A live hook acts as the publisher; a design-time test passes the caller.
@@ -3411,16 +3419,27 @@ export class WorkflowRuntimeService {
     runUser: RunUser | null | undefined,
   ): Promise<ReactorTap> {
     const bound = binding.reactorConnectionId;
-    const user =
-      runUser !== undefined
-        ? runUser
-        : ((await assertReactorConnectionsReadable(
+    const access =
+      runUser === undefined
+        ? await resolveRunAccess(
             this.host,
             binding.workflowId,
             new Set(bound ? [bound] : []),
-          )) ?? null);
-    const base = await this.reactorScope(bound, requireReactor, user);
-    return reactorTap(this.host, base, NO_JOURNAL, {}, this.telemetry);
+            { hostInitiated: true },
+          )
+        : { runUser, hostInitiated: false };
+    const base = await this.reactorScope(
+      bound,
+      requireReactor,
+      access.runUser ?? null,
+    );
+    return reactorTap(
+      this.host,
+      { ...base, hostInitiated: access.hostInitiated },
+      NO_JOURNAL,
+      {},
+      this.telemetry,
+    );
   }
 
   // Option resolvers read as the GraphQL caller, within a bound connection.
@@ -5233,7 +5252,7 @@ export class WorkflowRuntimeService {
     // missing value.
     let documentName: string | undefined;
     let definition: ReturnType<typeof toWorkflowDefinition>;
-    let runUser: RunUser | null | undefined;
+    let access: Awaited<ReturnType<typeof resolveRunAccess>>;
     // The workflow's generation as read: a wait it outlasts re-reads nothing.
     let readGeneration: number;
     // The global revision the state reflects; a run that waits pins it.
@@ -5300,16 +5319,16 @@ export class WorkflowRuntimeService {
       definition = toWorkflowDefinition(state);
       const reactorConnections = declaredReactorConnectionIds(definition);
       // Before each run: grants can change after the publish was checked.
-      runUser =
+      access =
         reactorConnections.size === 0
-          ? undefined
+          ? { runUser: undefined, hostInitiated: false }
           : await this.telemetry
               .phase("run_user", {}, () =>
-                assertReactorConnectionsReadable(
-                  this.host,
-                  workflowId,
-                  reactorConnections,
-                ),
+                resolveRunAccess(this.host, workflowId, reactorConnections, {
+                  hostInitiated:
+                    !OPERATOR_RUN_KINDS.has(triggerKind) && !resume && !ctx,
+                  revision: revision || undefined,
+                }),
               )
               .catch((error: unknown) => {
                 run.refused = isReactorError(error, ReactorAccessDeniedError);
@@ -5560,7 +5579,7 @@ export class WorkflowRuntimeService {
         // against the timeout rather than being free.
         deadline,
         connections,
-        runUser,
+        ...access,
         triggerPayload,
         executor,
         completedSteps: resume?.completedSteps,
@@ -5570,6 +5589,7 @@ export class WorkflowRuntimeService {
           definition_hash: this.definitionHash(workflowId, state),
           definition_op_index: revision,
           definition_scope_hash: scopeHash(state),
+          index_host_initiated: access.hostInitiated ? 1 : 0,
         }),
       });
       // `policy.onFailure`, enforced: PARK stops the trigger refiring, NOTIFY
@@ -5622,6 +5642,7 @@ export class WorkflowRuntimeService {
     deadline: number | undefined;
     connections: ReadonlySet<string>;
     runUser: RunUser | null | undefined;
+    hostInitiated: boolean;
     triggerPayload: unknown;
     executor: BlockExecutor;
     completedSteps?: Map<string, ReplayedStep>;
@@ -5680,6 +5701,7 @@ export class WorkflowRuntimeService {
         connections: leg.connections,
         pieceWorker: leg.session,
         ...(leg.runUser !== undefined ? { runUser: leg.runUser } : {}),
+        hostInitiated: leg.hostInitiated,
         attachments,
         recordDocuments: async (documentIds: string[]) => {
           for (const documentId of documentIds) handed.add(documentId);
@@ -6988,20 +7010,26 @@ export class WorkflowRuntimeService {
         status: "RUNNING",
         error: "The run resumed on another of its waitpoints",
       });
-      const state = await this.pinnedState(workflowId, runId, store, current);
+      const pin = await store.getRunPin(runId);
+      const state = await this.pinnedState(workflowId, pin, current);
       const runnable = runnableDefinition(state);
       const definition = toWorkflowDefinition(state);
       const policy = effectiveRunPolicy(runnable);
       const connections = declaredConnectionIds(definition);
       const reactorConnections = declaredReactorConnectionIds(definition);
-      const runUser =
-        reactorConnections.size === 0
-          ? undefined
-          : await assertReactorConnectionsReadable(
-              this.host,
-              workflowId,
-              reactorConnections,
-            );
+      const revision = pin?.definition_op_index ?? undefined;
+      const access = await resolveRunAccess(
+        this.host,
+        workflowId,
+        reactorConnections,
+        {
+          hostInitiated:
+            pin?.index_host_initiated === 1 &&
+            !!revision &&
+            !OPERATOR_RUN_KINDS.has(row.trigger_kind),
+          revision,
+        },
+      );
       const journal = carriedFromJournal(await store.getSteps(runId));
       if (!journal.waitingStepId) {
         throw new Error(`Run "${runId}" has no waiting step to resume`);
@@ -7020,7 +7048,7 @@ export class WorkflowRuntimeService {
           ? Date.now() + policy.runTimeoutSeconds * 1000
           : undefined,
         connections,
-        runUser,
+        ...access,
         triggerPayload: journaledTriggerPayload(row.trigger_payload),
         executor: this.blockExecutor(store),
         carriedSteps: journal.carried,
@@ -7138,11 +7166,9 @@ export class WorkflowRuntimeService {
   // still hashes the same, else rebuilt at the revision it pinned.
   private async pinnedState(
     workflowId: string,
-    runId: string,
-    store: WorkflowRunStore,
+    pin: RunPinRow | undefined,
     current: WorkflowState,
   ): Promise<WorkflowState> {
-    const pin = await store.getRunPin(runId);
     if (!pin?.definition_hash) return current;
     if (this.definitionHash(workflowId, current) === pin.definition_hash) {
       return current;

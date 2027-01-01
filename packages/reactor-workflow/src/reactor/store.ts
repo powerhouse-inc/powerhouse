@@ -253,6 +253,7 @@ export interface RunPinRow {
   // The workflow document's global revision, and its state hash, at that read.
   definition_op_index: number | null;
   definition_scope_hash: string | null;
+  index_host_initiated?: number | null;
 }
 
 type NullableColumn<T> = ColumnType<T | null, T | null | undefined, T | null>;
@@ -292,6 +293,7 @@ export interface WorkflowRuntimeDB {
     definition_hash: NullableColumn<string>;
     definition_op_index: NullableColumn<number>;
     definition_scope_hash: NullableColumn<string>;
+    index_host_initiated: NullableColumn<number>;
     // The waitpoint a WAITING run waits on.
     waiting_on: NullableColumn<string>;
     // The run that called this one (Call Flow), and the caller's waitpoint to
@@ -856,6 +858,7 @@ async function up(db: IRelationalDb<WorkflowRuntimeDB>): Promise<Set<string>> {
     ["definition_hash", "text"],
     ["definition_op_index", "integer"],
     ["definition_scope_hash", "text"],
+    ["index_host_initiated", "integer"],
     ["waiting_on", "text"],
     ["parent_run_id", "text"],
     ["parent_waitpoint_id", "text"],
@@ -3495,6 +3498,7 @@ export class WorkflowRunStore {
         "definition_hash",
         "definition_op_index",
         "definition_scope_hash",
+        "index_host_initiated",
       ])
       .where("id", "=", runId)
       .executeTakeFirst();

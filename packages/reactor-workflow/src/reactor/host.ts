@@ -66,6 +66,7 @@ export interface WorkflowRuntimeHostDeps {
     request: IndexQueryRequest,
     runUser: RunUser | null,
     signal?: AbortSignal,
+    scope?: { readonly hostInitiated: boolean; readonly maxPageSize: number },
   ): Promise<IndexQueryResult>;
   // Importable document models sent to piece workers on fork. Absent, pieces
   // get DocumentModelUnavailableError for every type modelEntries lacks too.

@@ -19,7 +19,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { testSigner } from "@powerhousedao/shared/testing";
 import { CORE_PIECE_NAME, CORE_PIECE_VERSION } from "../pieces/index.js";
 import { buildReactorRunScope } from "./run-scope-builder.js";
-import { publishRunUser } from "./run-user.js";
+import { publishedCaller, publishRunUser } from "./run-user.js";
+import { resolveRunAccess } from "./reactor-access.js";
+import { RunScopedReactorClient } from "./run-scoped-client.js";
+import { NO_JOURNAL } from "./reactor-session.js";
 
 const PUBLISHER = "0xpublisher";
 const OTHER = "0xother";
@@ -125,9 +128,101 @@ describe("the run user", () => {
     expect(runUser?.address).toBe(OTHER);
   });
 
+  it("binds a suspended run to the publisher at its pinned revision", async () => {
+    const first = await publishedCaller(
+      publisher,
+      "wf-republished",
+      undefined,
+      3,
+    );
+    expect(first.runUser?.address).toBe(PUBLISHER);
+    expect(
+      await publishedCaller(publisher, "wf-republished", undefined, 1),
+    ).toEqual({ kind: "unverified", runUser: null });
+  });
+
+  it("needs a recorded host origin and an actual unsigned publish on an open host", async () => {
+    const host = { reactorClient: publisher, authEnforcement: false };
+    const connections = new Set([REACTOR_CONNECTION]);
+    const access = (hostInitiated: boolean, revision?: number) =>
+      resolveRunAccess(host, "wf-unsigned", connections, {
+        hostInitiated,
+        revision,
+      });
+    await expect(access(true)).resolves.toEqual({
+      runUser: null,
+      hostInitiated: true,
+    });
+    await expect(access(false)).resolves.toEqual({
+      runUser: null,
+      hostInitiated: false,
+    });
+    await expect(access(true, 1)).resolves.toEqual({
+      runUser: null,
+      hostInitiated: false,
+    });
+  });
+
   it("is null for an unsigned publish", async () => {
     await expect(publishRunUser(publisher, "wf-unsigned")).resolves.toBeNull();
   });
+});
+
+describe("workflow write proofs", () => {
+  it.each(["writer", "other app", "no app", "trusted host", "missing user"])(
+    "releases only the exact writer's proof for %s",
+    async (kind) => {
+      const writer = (await publishRunUser(publisher, "wf-signed"))!;
+      expect(writer.subject.key).toBeTruthy();
+      const id = "wf-proof-" + kind.replaceAll(" ", "-");
+      await createWorkflow(publisher, id, REACTOR_CONNECTION);
+      const runUser =
+        kind === "trusted host" || kind === "missing user"
+          ? null
+          : {
+              address: writer.address,
+              subject: {
+                address: writer.address,
+                ...(kind !== "no app" && {
+                  key: kind === "writer" ? writer.subject.key : "another-app",
+                }),
+              },
+            };
+      const scoped = new RunScopedReactorClient(
+        publisher,
+        {
+          runUser,
+          hostInitiated: kind === "trusted host",
+          requireReactor: "write",
+          connection: { access: "write" },
+          deadline: Date.now() + 30_000,
+          journal: NO_JOURNAL,
+        },
+        {
+          authEnforcement: false,
+          hostIdentity: { address: writer.address, key: writer.subject.key! },
+        },
+      );
+      const handle = await scoped.write.execute(id, "main", [
+        Workflow.actions.setWorkflowStatus({ status: "DISABLED" }),
+      ]);
+      const receipt = await handle.readable;
+      const original = (await publisher.getJobStatus(handle.jobId))
+        .consistencyToken;
+      expect(original.indexBarrier).toEqual(expect.any(String));
+      const proof =
+        kind === "writer" || kind === "trusted host"
+          ? original.indexBarrier
+          : undefined;
+      expect(receipt.token.coordinates).toEqual(original.coordinates);
+      expect(receipt.token.indexBarrier).toBe(proof);
+      expect(
+        (await scoped.read.getJobStatus(handle.jobId)).consistencyToken
+          .indexBarrier,
+      ).toBe(proof);
+      expect((await handle.written).token.indexBarrier).toBe(proof);
+    },
+  );
 });
 
 describe("building a run scope", () => {

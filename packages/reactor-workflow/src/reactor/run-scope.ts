@@ -16,6 +16,7 @@ export interface ReactorConnectionScope {
 export interface RunScope {
   // null: the snapshot was published by an unsigned operation.
   runUser: { address: string; subject: AuthSubject } | null;
+  hostInitiated?: boolean;
   requireReactor: "read" | "write";
   connection: ReactorConnectionScope;
   deadline: number; // epoch ms
@@ -44,6 +45,7 @@ export interface ActiveRun {
   // Who the run acts as; resolved only when the snapshot binds a reactor
   // connection, and null for an unsigned publish.
   runUser?: RunUser | null;
+  hostInitiated?: boolean;
   // Where the run's attachments may come from, for the host's read check.
   attachments?: RunAttachmentOrigins;
   // Absent where the run cannot suspend: no journal, or a single-step test.
@@ -125,6 +127,10 @@ export function currentStepTest(): boolean {
 // Undefined outside a run, or when the run binds no reactor connection.
 export function currentRunUser(): RunUser | null | undefined {
   return storage.getStore()?.runUser;
+}
+
+export function currentHostInitiated(): boolean {
+  return storage.getStore()?.hostInitiated === true;
 }
 
 export function currentWaitpoints(): WaitpointPort | undefined {

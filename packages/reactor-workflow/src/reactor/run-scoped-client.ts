@@ -10,6 +10,7 @@ import {
 import {
   createEmptyDocument,
   deleteDocumentAction,
+  filterIndexBarrier,
   jobIdsOf,
   JobStatus,
   placeholderJob,
@@ -51,6 +52,8 @@ import {
   type Principal,
 } from "@powerhousedao/shared/document-model";
 import type { WorkflowRuntimeHostDeps } from "./host.js";
+import { IndexQueryError } from "document-model";
+import { workflowIndexFailure, workflowIndexQuery } from "./model-indexes.js";
 import { authEnforced, NO_RUN_USER_DENIAL } from "./reactor-access.js";
 import {
   accessDenied,
@@ -63,7 +66,7 @@ import type { RunScope } from "./run-scope.js";
 
 export type RunScopedHostDeps = Pick<
   WorkflowRuntimeHostDeps,
-  "authEnforcement" | "queryIndex"
+  "authEnforcement" | "hostIdentity" | "queryIndex"
 >;
 
 export interface RunScopedReactorClientOptions {
@@ -362,21 +365,41 @@ export class RunScopedReactorClient implements ReactorClient {
     );
   }
 
-  // A read-model index, answered by the host as the run user: the index's own
-  // access declarations decide, as they would for the same user over HTTP.
-  // No run user under enforcement reads nothing, as every other read.
+  readonly queryIndex = workflowIndexQuery((request, signal) =>
+    this.query(request, signal),
+  );
+
   async query(
     request: IndexQueryRequest,
     signal?: AbortSignal,
   ): Promise<IndexQueryResult> {
-    const queryIndex = this.host.queryIndex;
-    if (!queryIndex) {
-      throw accessDenied(
-        "This host serves no read-model indexes to pieces (reactor.query)",
-      );
+    const { runUser, hostInitiated = false } = this.scope;
+    if (
+      runUser
+        ? !runUser.address || runUser.subject.address !== runUser.address
+        : authEnforced(this.host) || !hostInitiated
+    ) {
+      return workflowIndexFailure(new IndexQueryError("INDEX_DENIED"));
     }
-    this.assertAccess();
-    return queryIndex(request, this.scope.runUser, this.signal(signal));
+    const queryIndex = this.host.queryIndex;
+    if (!queryIndex)
+      return workflowIndexFailure(
+        new IndexQueryError("INDEX_CAPABILITY_MISSING"),
+      );
+    const deadline = this.signal(signal);
+    const timeout = () =>
+      workflowIndexFailure(new IndexQueryError("INDEX_TIMEOUT"));
+    const expired = () => deadline.aborted || Date.now() >= this.scope.deadline;
+    if (expired()) return timeout();
+    try {
+      const result = await queryIndex(request, runUser, deadline, {
+        hostInitiated: !runUser && hostInitiated,
+        maxPageSize: this.maxPageLimit,
+      });
+      return expired() ? timeout() : result;
+    } catch (error) {
+      return expired() ? timeout() : workflowIndexFailure(error);
+    }
   }
 
   // --- Writes ------------------------------------------------------------
@@ -437,7 +460,9 @@ export class RunScopedReactorClient implements ReactorClient {
     },
     getJobStatus: async (jobId, signal) => {
       this.assertOwnJob(jobId);
-      return this.inner.getJobStatus(jobId, this.signal(signal));
+      return this.jobForCaller(
+        await this.inner.getJobStatus(jobId, this.signal(signal)),
+      );
     },
     get: (identifier, view, signal, consistencyToken) =>
       this.get(identifier, view, signal, consistencyToken),
@@ -1014,6 +1039,30 @@ export class RunScopedReactorClient implements ReactorClient {
     }
   }
 
+  private jobForCaller(job: JobInfo): JobInfo {
+    const token = job.consistencyToken;
+    if (!token.indexBarrier) return job;
+    const { runUser, hostInitiated } = this.scope;
+    if (runUser?.address && runUser.subject.address === runUser.address) {
+      return {
+        ...job,
+        consistencyToken: filterIndexBarrier(token, runUser.subject),
+      };
+    }
+    if (!runUser && hostInitiated && !authEnforced(this.host)) {
+      return {
+        ...job,
+        consistencyToken: filterIndexBarrier(
+          token,
+          this.host.hostIdentity ?? {},
+        ),
+      };
+    }
+    const consistencyToken = { ...token };
+    delete consistencyToken.indexBarrier;
+    return { ...job, consistencyToken };
+  }
+
   // Answers a job READ_READY or FAILED, or throws it pending at the deadline.
   private async settle(jobId: string, signal: AbortSignal): Promise<JobInfo> {
     let status: string = JobStatus.PENDING;
@@ -1041,9 +1090,9 @@ export class RunScopedReactorClient implements ReactorClient {
         if (job.error?.message === JOB_NOT_FOUND) {
           throw jobPending(jobId, "UNKNOWN");
         }
-        return job;
+        return this.jobForCaller(job);
       }
-      if (job.status === JobStatus.READ_READY) return job;
+      if (job.status === JobStatus.READ_READY) return this.jobForCaller(job);
       status = job.status;
     }
   }

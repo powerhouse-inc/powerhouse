@@ -15,7 +15,7 @@ type ConnectionDocument = DocumentOf<typeof Connection>;
 
 export type ReactorRunScopeBase = Pick<
   RunScope,
-  "runUser" | "requireReactor" | "connection"
+  "runUser" | "hostInitiated" | "requireReactor" | "connection"
 >;
 
 export interface ReactorRunScopeRequest {

@@ -2,6 +2,7 @@
 // calls in the child reaches the host's served facade, and refusals match.
 import { context as otelContext } from "@opentelemetry/api";
 import type {
+  IndexQueryRequest,
   ReactorClient,
   RequireReactor,
 } from "@powerhousedao/pieces-framework";
@@ -14,6 +15,12 @@ import {
 } from "@powerhousedao/reactor/rpc";
 import type { PHDocument } from "@powerhousedao/shared/document-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  IndexQueryError,
+  type IndexHandle,
+  type IndexHit,
+} from "document-model";
+import { workflowIndexQuery } from "../reactor/model-indexes.js";
 import { servedClient } from "../reactor/reactor-session.js";
 import { WorkflowTelemetry, tracedMethods } from "../telemetry.js";
 import { RequestGuard, sessionClient, type Runtime } from "./reactor.js";
@@ -118,7 +125,12 @@ function connect(
   closers.push(close);
   return {
     proxy,
-    client: sessionClient({} as Runtime, proxy, guard, requireReactor),
+    client: sessionClient(
+      { workflowIndexQuery } as Runtime,
+      proxy,
+      guard,
+      requireReactor,
+    ),
     close,
   };
 }
@@ -270,5 +282,152 @@ describe("ctx.reactor.write in the worker", () => {
     expect(phases.mock.calls.map(([phase]) => phase)).toContain(
       "reactor.write.drives.addFile",
     );
+  });
+});
+
+describe("ctx.reactor.queryIndex over the workflow RPC channel", () => {
+  const text = { type: "String", codec: "text-v1", nullable: false } as const;
+  const handle: IndexHandle<IndexHit, { params: { keys: readonly string[] } }> =
+    {
+      formatVersion: 1,
+      kind: "ordered",
+      source: "package",
+      packageName: "test-keys",
+      name: "find",
+      mode: "row",
+      planDigest: "installed",
+      scope: "global",
+      dependencies: [
+        {
+          documentType: "test/file",
+          version: 1,
+          alias: "doc",
+          paths: [["private"]],
+        },
+      ],
+      parameters: { keys: { ...text, required: true, maxItems: 2 } },
+      key: [{ ...text, direction: "asc", nulls: "skip" }],
+      include: {},
+    };
+  const empty = {
+    results: [],
+    coverage: "complete",
+    partial: false,
+    nextCursor: null,
+  };
+  const hit = { documentId: "document-1", branch: "main", key: ["a"] };
+  const first = { ...empty, results: [hit], nextCursor: "cursor" };
+  const failure = new IndexQueryError("INDEX_INCOMPLETE");
+  const errors = [
+    {
+      message: failure.message,
+      path: ["index", "find", 2],
+      extensions: failure.toJSON(),
+    },
+  ];
+
+  it("sends a bounded public request, repeats its immutable controls, and closes next with the step", async () => {
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce({ data: { queryIndex: first } })
+      .mockResolvedValueOnce({ data: { queryIndex: empty } });
+    const { client, close } = connect(Object.assign(hostClient(), { query }));
+    const keys = ["a"];
+    const pending = client.queryIndex(handle, {
+      params: { keys },
+      limit: 1,
+      consistencyToken: {
+        version: 1,
+        indexBarrier: "receipt",
+        coordinates: [],
+        createdAtUtcIso: "2026-01-01T00:00:00.000Z",
+      },
+    });
+    keys[0] = "changed";
+    const page = await pending;
+    expect(page.results).toEqual([hit]);
+    await expect(page.next!()).resolves.toEqual({
+      results: [],
+      coverage: "complete",
+      partial: false,
+    });
+    expect(query).toHaveBeenCalledTimes(2);
+    for (const [position, [sent]] of query.mock.calls.entries()) {
+      const { query: document, ...operation } = sent as IndexQueryRequest;
+      expect(document).toContain("ReactorIndexRequest!");
+      expect(operation).toEqual({
+        subgraph: "r",
+        variables: {
+          request: {
+            formatVersion: 1,
+            id: { packageName: "test-keys", name: "find" },
+            kind: "ordered",
+            planDigest: "installed",
+            options: {
+              params: { keys: ["a"] },
+              limit: 1,
+              consistency: "complete",
+              failOnProjectionError: true,
+              ...(position === 1 && { cursor: "cursor" }),
+            },
+            consistencyToken: "receipt",
+          },
+        },
+      });
+    }
+    close();
+    await expect(page.next!()).rejects.toMatchObject({
+      name: "ReactorRequestClosedError",
+    });
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps errors as structured data for old operations and stops typed decisions before writes", async () => {
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce({ data: null, errors })
+      .mockResolvedValueOnce({ data: { queryIndex: empty }, errors });
+    const host = Object.assign(hostClient(), { query });
+    const { client } = connect(host);
+    const request = {
+      subgraph: "key-index",
+      query: "query ($k: [String!]!) { keyIndex { find(keys: $k) { key } } }",
+      variables: { k: ["a"] },
+    };
+    expect(await client.query(request)).toEqual({ data: null, errors });
+    expect(query.mock.calls[0][0]).toEqual(request);
+    const decide = async () => {
+      const page = await client.queryIndex(handle, { params: { keys: ["a"] } });
+      if (!page.results.length)
+        await client.write.execute("file-1", "main", []);
+    };
+    await expect(decide()).rejects.toMatchObject({
+      code: "INDEX_INCOMPLETE",
+      repair: "checkFailure",
+      path: ["index", "find", 2],
+    });
+    expect(host.write.execute).not.toHaveBeenCalled();
+  });
+
+  it("forwards cancellation without serializing AbortSignal or leaking the piece into another session", async () => {
+    const aborted = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    const query = vi.fn((_request: unknown, signal?: AbortSignal) => {
+      started.resolve();
+      signal?.addEventListener("abort", () => aborted.resolve(), {
+        once: true,
+      });
+      return aborted.promise.then(() => ({ data: { queryIndex: empty } }));
+    });
+    const { client } = connect(Object.assign(hostClient(), { query }));
+    const controller = new AbortController();
+    const pending = client.queryIndex(handle, {
+      params: { keys: ["a"] },
+      signal: controller.signal,
+    });
+    await started.promise;
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(query.mock.calls[0][1]?.aborted).toBe(true);
   });
 });

@@ -33,6 +33,7 @@ import {
 
 // Answered by the worker's own registry: modules hold functions, which IPC cannot carry.
 type WorkerMethods =
+  | "queryIndex"
   | "getDocumentModelModules"
   | "getDocumentModelModule"
   | "getDocumentModelModuleForDocument";
@@ -40,7 +41,7 @@ type WorkerMethods =
 // A key per method, so a list change fails to compile. `query` is the
 // read-model index read the framework adds beside the client's own methods.
 const SERVED: Record<
-  Exclude<ReadMethods | WriteMethods, WorkerMethods> | keyof IndexQueryMethods,
+  Exclude<ReadMethods | WriteMethods | keyof IndexQueryMethods, WorkerMethods>,
   true
 > = {
   get: true,
@@ -89,6 +90,7 @@ const SERVED_DRIVE_WRITES: Record<DriveWriteHalfMethods, true> = {
 };
 
 const REFUSED_WRITE: Record<RefusedWriteHalfMethods, true> = {
+  combineWriteTokens: true,
   isDocumentIdTaken: true,
   describe: true,
   evaluateActions: true,
@@ -109,7 +111,7 @@ const REFUSED_WRITE: Record<RefusedWriteHalfMethods, true> = {
 };
 
 // What the piece's write handles call; the client admits only its own jobs.
-const SERVED_READ: Record<keyof RemoteReads, true> = {
+const SERVED_READ: Record<Exclude<keyof RemoteReads, "receipt">, true> = {
   waitForJob: true,
   getJobStatus: true,
   get: true,
@@ -133,6 +135,9 @@ const REFUSED: Record<Exclude<RefusedMethods, "read">, true> = {
   getJobStatus: true,
   waitForJob: true,
   subscribe: true,
+  inspectIndexes: true,
+  explainIndex: true,
+  subscribeIndex: true,
   loadBatch: true,
   evaluateActions: true,
   isDocumentIdTaken: true,
@@ -151,7 +156,7 @@ type AnyMethod = (...args: unknown[]) => unknown;
 // no prototype, and none of the wrapper's internals.
 export function servedClient(
   client: ReactorClient & { read?: RemoteReads },
-): IReactorClient & IndexQueryMethods {
+): IReactorClient & Omit<IndexQueryMethods, WorkerMethods> {
   const facade = served(
     client as unknown as Record<string, AnyMethod>,
     SERVED,
@@ -185,7 +190,8 @@ export function servedClient(
       "read.",
     );
   }
-  return facade as unknown as IReactorClient & IndexQueryMethods;
+  return facade as unknown as IReactorClient &
+    Omit<IndexQueryMethods, WorkerMethods>;
 }
 
 function served(

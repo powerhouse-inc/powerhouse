@@ -7,6 +7,7 @@ import {
   type DriveReadMethods,
   type DriveWriteHalfMethods,
   type DriveWriteMethods,
+  type IndexQueryMethods,
   type ReactorClient,
   type ReactorReadClient,
   type ReactorWriteClient,
@@ -27,6 +28,7 @@ import type {
   RpcMessage,
 } from "@powerhousedao/reactor/rpc";
 import type { DocumentModelModule, PHDocument } from "document-model";
+import type { workflowIndexQuery } from "../reactor/model-indexes.js";
 import { flushCompileCache } from "node:module";
 import { callHost } from "../pieces/activepieces/worker/host-call.js";
 import {
@@ -106,6 +108,7 @@ function isManifestMessage(value: unknown): value is ModelManifestMessage {
 // --- Reactor runtime, imported on first use ------------------------------
 
 export interface Runtime {
+  workflowIndexQuery: typeof workflowIndexQuery;
   rpc: {
     MessageRouter: typeof MessageRouter;
     createReactorClientProxy: typeof createReactorClientProxy;
@@ -122,11 +125,13 @@ function reactorRuntime(): Promise<Runtime> {
   runtime ??= Promise.all([
     import("@powerhousedao/reactor/rpc"),
     import("@powerhousedao/shared/document-model/version"),
-  ]).then(([rpc, model]) => {
+    import("../reactor/model-indexes.js"),
+  ]).then(([rpc, model, indexes]) => {
     // Persisted now: the child is SIGKILLed, never exiting cleanly.
     flushCompileCache();
     return {
       rpc,
+      workflowIndexQuery: indexes.workflowIndexQuery,
       loadSpec: rpc.loadDocumentModelSpec,
       registry: new rpc.DocumentModelRegistry(),
       // The version the reactor resolves a document's module by.
@@ -354,6 +359,7 @@ const SERVED_DRIVE_WRITES: Record<DriveWriteHalfMethods, true> = {
 };
 
 const REFUSED_WRITE: Record<RefusedWriteHalfMethods, true> = {
+  combineWriteTokens: true,
   isDocumentIdTaken: true,
   describe: true,
   evaluateActions: true,
@@ -462,6 +468,15 @@ export function sessionClient(
   requireReactor: RequireReactor = "read",
 ): ReactorClient {
   const local: Record<string, AnyMethod> = {
+    queryIndex: (...args) =>
+      guard.call(() => {
+        const remote = proxy as IReactorClient &
+          Pick<IndexQueryMethods, "query">;
+        const read = rt.workflowIndexQuery((request, signal) =>
+          remote.query(request, signal),
+        );
+        return read(...(args as Parameters<typeof read>));
+      }),
     getDocumentModelModule: (documentType) =>
       guard.call(async () => {
         const type = String(documentType);

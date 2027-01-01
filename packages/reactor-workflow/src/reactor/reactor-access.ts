@@ -3,7 +3,7 @@
 import type { WorkflowRuntimeHostDeps } from "./host.js";
 import { accessDenied } from "./reactor-errors.js";
 import type { RunUser } from "./run-scope.js";
-import { publishRunUser } from "./run-user.js";
+import { publishedCaller, publishRunUser } from "./run-user.js";
 
 // Absent counts as on: a host that doesn't say gets the strict checks.
 export function authEnforced(
@@ -14,6 +14,35 @@ export function authEnforced(
 
 export const NO_RUN_USER_DENIAL =
   "The workflow was published unsigned or by the Switchboard itself, so it gets no reactor access while auth enforcement is on; publish it signed in";
+
+export async function resolveRunAccess(
+  host: Pick<
+    WorkflowRuntimeHostDeps,
+    "reactorClient" | "authEnforcement" | "hostIdentity"
+  >,
+  workflowId: string,
+  connectionIds: ReadonlySet<string>,
+  origin: { hostInitiated: boolean; revision?: number },
+) {
+  if (!connectionIds.size) return { runUser: undefined, hostInitiated: false };
+  const caller = await publishedCaller(
+    host.reactorClient,
+    workflowId,
+    host.hostIdentity,
+    origin.revision,
+  );
+  const runUser = await assertReactorConnectionsReadable(
+    host,
+    workflowId,
+    connectionIds,
+    caller.runUser,
+  );
+  return {
+    runUser,
+    hostInitiated:
+      !authEnforced(host) && origin.hostInitiated && caller.kind === "host",
+  };
+}
 
 // The reactor's read gate, as the run user, on a reactor connection.
 export async function assertConnectionReadable(
