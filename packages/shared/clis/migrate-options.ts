@@ -23,6 +23,9 @@ export const migrateOptionsSince = {
   "--rename-conflicting-types": "6.3.0-dev.3",
   "--identity": "6.4.0-next.7",
   "--renown-url": "6.4.0-next.7",
+  "--index-mappings": "6.4.0-next.20",
+  "--expect-plan": "6.4.0-next.20",
+  "--json": "6.4.0-next.20",
 } as const;
 
 export type MigrateOption = keyof typeof migrateOptionsSince;
@@ -100,6 +103,8 @@ const VALUE_OPTIONS = new Set([
   "--subgraph",
   "--document-model",
   "--renown-url",
+  "--index-mappings",
+  "--expect-plan",
 ]);
 
 /** `args` without the version and `--force`, which the conversions refuse. */

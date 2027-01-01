@@ -1,18 +1,67 @@
 import type {
   DefinitionDiagnostic,
   SubgraphDefinition,
+  SubgraphIndexBindingDefinition,
+  SubgraphIndexLimit,
 } from "../../document-model/index.js";
+import type { IndexHandle, IndexHitOf } from "../compiler/indexes/contract.js";
 import type {
   AnyFieldDescriptor,
   AnyTypeDescriptor,
   InputDescriptor,
   InterfaceDescriptor,
+  ListDescriptor,
   ObjectDescriptor,
   ObjectFields,
   OutputOf,
   SourceOf,
   UnionDescriptor,
 } from "../dsl/types.js";
+
+type IndexScope = {
+  readonly drive: string;
+  readonly folder?: string;
+  readonly sources?: Readonly<
+    Record<string, { readonly drive: string; readonly folder?: string }>
+  >;
+};
+
+type IndexFieldSpec<T> =
+  | {
+      readonly public: true;
+      readonly constant: string | boolean | number;
+      readonly index?: never;
+      readonly list?: never;
+    }
+  | {
+      readonly index: T & IndexHandle;
+      readonly scope?: IndexScope;
+      readonly keyNames?: readonly string[];
+      readonly audience?: string;
+      readonly public?: never;
+    };
+
+type IndexOutputSpec<T, TType> =
+  | { readonly args?: never; readonly type?: never; readonly list?: never }
+  | {
+      readonly args: ObjectFields;
+      readonly type: TType;
+      readonly list: {
+        readonly limit: SubgraphIndexLimit;
+        readonly map: (
+          hit: T extends IndexHandle ? IndexHitOf<T> : never,
+        ) => TType extends ListDescriptor
+          ? NonNullable<OutputOf<TType>>[number]
+          : never;
+      };
+      readonly arguments?: Readonly<Record<string, string>>;
+    };
+
+export type SubgraphIndexBinding = {
+  readonly definition: SubgraphIndexBindingDefinition;
+  readonly handle?: IndexHandle;
+  readonly row?: AnyFieldDescriptor;
+};
 
 type MaybePromise<T> = T | Promise<T>;
 
@@ -103,6 +152,25 @@ export type SubgraphEntry<
  * `compileSubgraph`, not thrown here.
  */
 export type SubgraphEntryBuilders<TSubgraph, TRequest, TInfo> = {
+  indexQueries<
+    const THandles extends Record<string, unknown>,
+    const TOutputs extends Record<string, unknown>,
+  >(
+    container: string,
+    spec: {
+      readonly typeName: string;
+      readonly scope?: IndexScope;
+      readonly fields: {
+        readonly [K in keyof THandles]: IndexFieldSpec<THandles[K]>;
+      } & {
+        readonly [K in keyof TOutputs]: IndexOutputSpec<
+          THandles[K & string],
+          TOutputs[K]
+        >;
+      };
+    },
+  ): readonly SubgraphEntry<TSubgraph, TRequest, TInfo>[];
+
   query<TType extends AnyFieldDescriptor, TArgs extends ObjectFields = NoArgs>(
     name: string,
     spec: FieldSpec<TArgs, TType> & {
@@ -249,6 +317,12 @@ type BoundResolver<TSubgraph, TRequest, TInfo> = (
  * its resolver map from these without calling `getSchema` again.
  */
 export type SubgraphBinding<TSubgraph, TRequest, TInfo> =
+  | {
+      readonly kind: "index";
+      readonly typeName: string;
+      readonly fieldName: string;
+      readonly binding: SubgraphIndexBinding;
+    }
   | {
       readonly kind: "query" | "mutation" | "computed-field";
       readonly typeName: string;

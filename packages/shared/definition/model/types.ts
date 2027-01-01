@@ -10,6 +10,12 @@ import type {
   StateRootDescriptor,
 } from "../compiler/compile.js";
 import type { DocumentModelActionType } from "../compiler/naming.js";
+import type {
+  ModelIndexContext,
+  ModelIndexHandles,
+  ModelIndexMap,
+  ModelIndexToken,
+} from "../compiler/indexes/model/authoring.js";
 import type { RecordingModelId } from "./recording-models.js";
 import type {
   ListedErrorClasses,
@@ -335,6 +341,7 @@ export interface DocumentModelVersionDefinition<
   TVersion extends number = number,
   TState extends PHBaseState = PHBaseState,
   TActions extends Actions = Actions,
+  TIndexes extends ModelIndexMap = Record<never, never>,
 > {
   readonly kind: "powerhouse.document-model-version";
   readonly version: TVersion;
@@ -342,13 +349,9 @@ export interface DocumentModelVersionDefinition<
   readonly [versionTokenBrand]?: {
     readonly state: TState;
     readonly actions: TActions;
+    readonly indexes: TIndexes;
   };
 }
-
-type DocumentModelVersionConfig<TModules extends readonly ModelModuleToken[]> =
-  {
-    readonly modules: TModules;
-  };
 
 /** The context `defineDocumentModel` returns. */
 export interface DocumentModelContext<
@@ -421,12 +424,24 @@ interface ModelContext<
       ModelState<TGlobal, TLocal>,
       Actions
     >[],
-  >(
-    config: DocumentModelVersionConfig<TModules>,
-  ): DocumentModelVersionDefinition<
+    const TIndexes extends Readonly<Record<string, ModelIndexToken>> = Record<
+      never,
+      never
+    >,
+  >(config: {
+    readonly modules: TModules;
+    readonly indexes?: (
+      context: ModelIndexContext<
+        SourceOf<TGlobal>,
+        TLocal extends StateRootDescriptor ? SourceOf<TLocal> : null,
+        TVersion
+      >,
+    ) => TIndexes;
+  }): DocumentModelVersionDefinition<
     TVersion,
     ModelState<TGlobal, TLocal>,
-    ActionsOfModules<TModules>
+    ActionsOfModules<TModules>,
+    ModelIndexHandles<TIndexes, TVersion>
   >;
 }
 

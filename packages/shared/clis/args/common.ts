@@ -19,6 +19,7 @@ import {
   DRIVES_PRESERVE_STRATEGIES,
   LOG_LEVELS,
 } from "../constants.js";
+import { indexComparisonArgs } from "./build.js";
 
 export const AGENTS: Agent[] = _AGENTS;
 
@@ -31,6 +32,7 @@ export const debugArgs = {
 };
 
 export const buildArgs = {
+  ...indexComparisonArgs,
   outDir: option({
     type: string,
     long: "out-dir",

@@ -37,7 +37,25 @@ export const migrateArgs = {
     type: optional(boolean),
     long: "subgraphs",
     description:
-      "Convert every legacy subgraph under subgraphs/ into a `Subgraph` class, keeping its schema and resolvers. Each resolver becomes a member of the subgraph class that getSchema calls directly. Resolvers read through ctx.clients.read, resolvers of fields only a mutation reaches write through ctx.clients.write, and other code reads through readClient; each reactorClient use with no faithful rewrite stays and is listed. A separate resolver factory module that nothing else imports and that runs no code as it loads moves into index.ts and is removed, with its imports where index.ts imported it; any other stays loaded in its original order. An untouched scaffold lib.ts that nothing imports is removed. Other files that import the subgraph's SDL get it from schema-sdl.ts. Subgraphs that are already `Subgraph` classes are skipped. A subgraph built with defineIndexSubgraph, or one that cannot keep the same schema, is left as it is, with the reason. The project's tsc then checks the converted resolvers against the schema they serve: each call it rejects, because the resolver's own types disagree with the schema, is cast with a ph migrate comment so it runs as before and the project compiles, and is listed to fix. Upgrades no dependencies and regenerates nothing else.",
+      "Convert every legacy subgraph under subgraphs/ into a `Subgraph` class, keeping its schema and resolvers. Each resolver becomes a member of the subgraph class that getSchema calls directly. Resolvers read through ctx.clients.read, resolvers of fields only a mutation reaches write through ctx.clients.write, and other code reads through readClient; each reactorClient use with no faithful rewrite stays and is listed. A separate resolver factory module that nothing else imports and that runs no code as it loads moves into index.ts and is removed, with its imports where index.ts imported it; any other stays loaded in its original order. An untouched scaffold lib.ts that nothing imports is removed. Other files that import the subgraph's SDL get it from schema-sdl.ts. Subgraphs that are already `Subgraph` classes are skipped. For the removed defineIndexSubgraph API, run --subgraphs --dry-run --json first. All legacy index fields in the package need verified source mappings, schema and operation parity before migration can write them. An unproven conversion exits 1 with a repair. The project's tsc then checks the converted resolvers against the schema they serve: each call it rejects, because the resolver's own types disagree with the schema, is cast with a ph migrate comment so it runs as before and the project compiles, and is listed to fix. Upgrades no dependencies and regenerates nothing else.",
+  }),
+  json: flag({
+    type: optional(boolean),
+    long: "json",
+    description:
+      "With --subgraphs or --subgraph, write a single powerhouse.index-migration report to stdout. Use --dry-run first and pass its planDigest with --expect-plan to apply a managed change. Save both reports outside the package. Redirecting apply output to a new file inside the package changes the reviewed inputs.",
+  }),
+  indexMappings: option({
+    type: optional(string),
+    long: "index-mappings",
+    description:
+      "With --subgraphs or --subgraph, check a package-relative JSON file of reviewed candidates, column mappings and prior-release parity fixtures. Keep candidates outside subgraphs/ until apply. PH_INDEX_MIGRATION_TIMEOUT_MS sets the staged definition load timeout (default 300000 ms).",
+  }),
+  expectPlan: option({
+    type: optional(string),
+    long: "expect-plan",
+    description:
+      "Apply only the reviewed subgraph migration plan with this digest. A changed plan is blocked. Repeat an applied migration to verify that it is unchanged.",
   }),
   strictResolvers: flag({
     type: optional(boolean),

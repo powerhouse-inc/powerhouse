@@ -1,4 +1,9 @@
 import type { Draft } from "mutative";
+import type { IndexSelectorProgram } from "../definition/compiler/indexes/selectors/program.js";
+import type {
+  IndexRestriction,
+  IndexHandle,
+} from "../definition/compiler/indexes/contract.js";
 import type { ProcessorFactoryBuilder } from "processors";
 import type { FC, ReactNode } from "react";
 import type { z } from "zod";
@@ -1811,6 +1816,7 @@ export type PhAiToolDescriptor = {
 export type DocumentModelModule<TState extends PHBaseState = PHBaseState> = {
   /** optional version field, should be made required */
   version?: number;
+  readonly indexes?: Readonly<Record<string, IndexHandle>>;
   reducer: Reducer<TState>;
   actions: Actions;
   utils: DocumentModelUtils<TState>;
@@ -1819,6 +1825,9 @@ export type DocumentModelModule<TState extends PHBaseState = PHBaseState> = {
 
 export type DocumentModelLib<TState extends PHBaseState = PHBaseState> = {
   manifest: Manifest;
+  readonly indexes?: Readonly<Record<string, IndexHandle>>;
+  readonly indexRestrictions?: readonly IndexRestriction[];
+  readonly indexSelectorPrograms?: readonly IndexSelectorProgram[];
   documentModels: readonly DocumentModelModule<TState>[];
   editors: readonly EditorModule[];
   subgraphs?: readonly SubgraphModule[];

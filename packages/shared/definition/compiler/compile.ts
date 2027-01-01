@@ -32,6 +32,9 @@ import {
   deriveDefinitionId,
 } from "./identity.js";
 import { serializeAndValidateInitialValue } from "./initial-value.js";
+import { compileModelIndexes } from "./indexes/model/compile.js";
+import { ModelIndexError } from "./indexes/model/error.js";
+import type { ModelIndexMap } from "./indexes/model/authoring.js";
 import {
   checkDerivedNameCollisions,
   type DerivedModuleNames,
@@ -150,6 +153,7 @@ export type CompiledDocumentModelVersion = {
   readonly initialGlobalState: JsonValue;
   readonly initialLocalState: JsonValue;
   readonly modules: readonly CompiledModule[];
+  readonly indexes: ModelIndexMap;
   readonly packageScalars: ReadonlyMap<string, ScalarDefinition>;
 };
 
@@ -253,6 +257,7 @@ function materializeInitialValue(
 export function compileDocumentModelVersion(
   config: DocumentModelCompilationConfig,
   modules: readonly ModuleDeclaration[],
+  declareIndexes?: unknown,
 ): CompiledDocumentModelVersion {
   const collector: Collector = new DefinitionDiagnosticCollector(
     compilerDiagnostics,
@@ -614,9 +619,34 @@ export function compileDocumentModelVersion(
     changeLog: [...config.changeLog],
   };
 
+  let indexes: ModelIndexMap = Object.freeze({});
+  if (declareIndexes !== undefined) {
+    try {
+      indexes = compileModelIndexes(
+        documentType,
+        specification,
+        declareIndexes,
+      );
+    } catch (error) {
+      if (!(error instanceof ModelIndexError)) throw error;
+      compilerDiagnostics.fail({
+        code: error.code,
+        path: ["version", "indexes", ...error.path],
+        message: error.message,
+        repair: error.repair,
+        expected: error.details.expected,
+        received: error.details.received,
+        related: error.relatedPaths.map((path) => ({
+          path: ["version", "indexes", ...path],
+          message: "Related declaration.",
+        })),
+      });
+    }
+  }
   return {
     config,
     specification,
+    indexes,
     definition: {
       kind: "powerhouse.document-model",
       formatVersion: 1,

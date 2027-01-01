@@ -28,3 +28,31 @@ export const DOCUMENT_MODEL_ENTRY_FILES = [
   "index.mjs",
   "index.jsx",
 ] as const;
+
+/** Public entry points for the document model factories, in lookup order. */
+export const MODEL_FACTORY_ENTRIES = [
+  "document-model",
+  "document-model/core",
+  "@powerhousedao/shared/definition",
+] as const;
+
+/** Generated package entries and the models barrel each can re-export. */
+const CODEGEN_BANNER = "This file is auto-generated and updated by codegen";
+
+export const MODEL_PACKAGE_ENTRIES = [
+  ["index.ts", "./document-models/index.js"],
+  ["reactor/index.ts", "../document-models/index.js"],
+] as const;
+
+/** An example or string in authored code does not transfer ownership to codegen. */
+export function hasCodegenBanner(source: string): boolean {
+  const comments = /\s*(?:\/\/[^\r\n]*|\/\*[\s\S]*?\*\/)/gy;
+  for (
+    let match = comments.exec(source);
+    match;
+    match = comments.exec(source)
+  ) {
+    if (match[0].includes(CODEGEN_BANNER)) return true;
+  }
+  return false;
+}

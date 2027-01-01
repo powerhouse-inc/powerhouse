@@ -32,6 +32,7 @@ await build({
     // Kernel pieces for document-model's tooling.
     "definition/kernel.ts",
     "definition/internal.ts",
+    "definition/selector-runtime.ts",
     "processors/index.ts",
     // Test helpers; their PGlite peers are optional.
     "processors/testing.ts",

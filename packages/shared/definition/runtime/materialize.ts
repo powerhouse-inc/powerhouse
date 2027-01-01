@@ -1,3 +1,4 @@
+import { currentModelObserver } from "../kernel/model-creation.js";
 import type {
   Action,
   Actions,
@@ -38,6 +39,7 @@ import type {
   CompiledOperation,
 } from "../compiler/compile.js";
 import { recordModelPackageScalars } from "../../scalars/model-scalars.js";
+import type { ModelIndexMap } from "../compiler/indexes/model/authoring.js";
 import { describeReceived } from "../kernel/diagnostics.js";
 import { compiledVersionOf } from "../model/define-document-model.js";
 import { modelDiagnostics } from "../model/diagnostic-codes.js";
@@ -312,6 +314,7 @@ function materializeVersion(
   recordModelPackageScalars(definition, version.packageScalars);
   return {
     version: version.config.version,
+    indexes: version.indexes,
     reducer: behavior.reducer,
     actions: behavior.actions,
     utils,
@@ -323,9 +326,12 @@ function materializeVersion(
   };
 }
 
+const versionIdentities = new WeakMap<CompiledDocumentModelVersion, object>();
+
 function materializeFamily(
   versions: readonly CompiledDocumentModelVersion[],
   upgradeManifest: UpgradeManifest<readonly number[]>,
+  family?: object,
 ): DocumentModelFamily {
   const behaviors = new Map(
     versions.map((version) => [version, createRuntimeBehavior(version)]),
@@ -333,6 +339,22 @@ function materializeFamily(
   const modules = versions.map((version) =>
     materializeVersion(version, versions, behaviors, upgradeManifest),
   );
+  const observe = currentModelObserver();
+  if (observe) {
+    for (const [index, version] of versions.entries()) {
+      const identity = versionIdentities.get(version) ?? {};
+      versionIdentities.set(version, identity);
+      observe({
+        id: version.config.id,
+        version: version.config.version,
+        // Keep the original component references even when project code
+        // later uses Object.assign on the returned module itself.
+        module: { ...modules[index] },
+        materializedFrom: identity,
+        ...(versions.length > 1 && { upgradeFamily: family }),
+      });
+    }
+  }
   return {
     modules: modules as DocumentModelFamily["modules"],
     upgradeManifest,
@@ -369,9 +391,16 @@ function refuseDefinition(value: unknown): never {
 export function materialize<
   TState extends PHBaseState,
   TActions extends Actions,
+  TIndexes extends ModelIndexMap = Record<never, never>,
+  TVersion extends number = number,
 >(
-  definition: DocumentModelVersionDefinition<number, TState, TActions>,
-): MaterializedDocumentModelModule<TState, TActions>;
+  definition: DocumentModelVersionDefinition<
+    TVersion,
+    TState,
+    TActions,
+    TIndexes
+  >,
+): MaterializedDocumentModelModule<TState, TActions, TIndexes, TVersion>;
 export function materialize<
   const TVersions extends readonly DocumentModelVersionDefinition[],
 >(
@@ -395,5 +424,6 @@ export function materialize(
   return materializeFamily(
     family.versions,
     copyUpgradeManifest(family.upgradeManifest),
+    definition,
   );
 }

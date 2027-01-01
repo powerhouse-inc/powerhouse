@@ -1,5 +1,6 @@
 import { boolean, flag, optional, positional, string } from "cmd-ts";
 import { debugArgs } from "./common.js";
+import { against, indexComparisonArgs } from "./build.js";
 
 const json = flag({
   type: boolean,
@@ -13,6 +14,7 @@ const json = flag({
  * @experimental Arguments of `ph model check`.
  */
 export const modelCheckArgs = {
+  ...indexComparisonArgs,
   /** @experimental Runs the release profile instead of the edit profile. */
   release: flag({
     type: boolean,
@@ -39,6 +41,7 @@ export const modelCheckArgs = {
  * @experimental Arguments of `ph model inspect`.
  */
 export const modelInspectArgs = {
+  against,
   selector: positional({
     type: optional(string),
     displayName: "documentType@version",

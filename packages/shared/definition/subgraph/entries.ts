@@ -25,9 +25,11 @@ import { DefinitionDiagnosticCollector } from "../kernel/diagnostic-collector.js
 import { describeReceived } from "../kernel/diagnostics.js";
 import { getGlobalRegistry } from "../kernel/global-registry.js";
 import { subgraphDiagnostics } from "./diagnostic-codes.js";
+import { indexEntries } from "./index-publication.js";
 import type {
   SubgraphEntry,
   SubgraphEntryBuilders,
+  SubgraphIndexBinding,
   SubgraphResolveTypeCall,
   SubgraphResolverCall,
 } from "./types.js";
@@ -54,6 +56,8 @@ export type EntryField = {
  */
 export type EntryRecord = {
   readonly diagnostics: readonly DefinitionDiagnostic[];
+  readonly index?: SubgraphIndexBinding;
+  readonly publication?: readonly SubgraphIndexBinding[];
 } & (
   | {
       readonly kind: "query" | "mutation";
@@ -492,7 +496,50 @@ function entityEntry(type: unknown, spec: unknown): SubgraphEntry {
   });
 }
 
+function indexQueries(name: unknown, spec: unknown): readonly SubgraphEntry[] {
+  try {
+    const entries = indexEntries(name, spec);
+    const publication = Object.freeze(entries.map((entry) => entry.binding));
+    return entries.map(({ parent, type, args, binding }) => {
+      const collector: Collector = new DefinitionDiagnosticCollector(
+        subgraphDiagnostics,
+      );
+      const field = entryField(collector, binding.definition.fieldName, {
+        type,
+        args,
+      });
+      return register({
+        kind: parent ? "computed-field" : "query",
+        ...(parent && { parent }),
+        field,
+        index: binding,
+        publication,
+        diagnostics: collector.diagnostics,
+      });
+    });
+  } catch (error) {
+    return [
+      register({
+        kind: "query",
+        diagnostics: [
+          subgraphDiagnostics.create({
+            code: "PH-DM-INDEX-PUBLICATION",
+            path: ["indexQueries"],
+            message:
+              error instanceof Error
+                ? error.message
+                : "Invalid index publication.",
+            repair:
+              "Match the handle, scope arguments and result mapping to the published field.",
+          }),
+        ],
+      }),
+    ];
+  }
+}
+
 const builders = Object.freeze({
+  indexQueries,
   query: (name: unknown, spec: unknown) => rootEntry("query", name, spec),
   mutation: (name: unknown, spec: unknown) => rootEntry("mutation", name, spec),
   subscription: (name: unknown, spec: unknown) =>

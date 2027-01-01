@@ -283,6 +283,45 @@ describe("the identity options of 6.4", () => {
   });
 });
 
+describe("index migration options", () => {
+  const args = [
+    "--subgraphs",
+    "--dry-run",
+    "--index-mappings",
+    "mapping.json",
+    "--expect-plan=sha256:1234",
+    "--json",
+  ];
+
+  it("recognizes the first prerelease with index migration support", () => {
+    const options = migrateOptionsIn(args);
+    expect(unsupportedMigrateOptions(options, "6.4.0-next.19")).toEqual([
+      "--index-mappings",
+      "--expect-plan",
+      "--json",
+    ]);
+    expect(unsupportedMigrateOptions(options, "6.4.0-next.20")).toEqual([]);
+  });
+
+  it("preserves the mapping, plan and dry-run through an upgrade hint", () => {
+    const phCliVersion = "6.4.0-next.19";
+    expect(
+      projectMigrateHint({
+        phCliVersion,
+        unsupported: unsupportedMigrateOptions(
+          migrateOptionsIn(args),
+          phCliVersion,
+        ),
+        runningVersion: "6.4.0-next.20",
+        packageManager: "pnpm",
+        args: ["next", ...args, "--force"],
+      })
+        .split("\n")
+        .at(-1),
+    ).toBe("  ph migrate " + args.join(" "));
+  });
+});
+
 describe("handOffMigrateHint", () => {
   it("says nothing ran and how to preview the move", () => {
     expect(

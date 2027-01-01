@@ -584,6 +584,15 @@ export type DefinitionCheckReport = {
   readonly kind: "powerhouse.definition-check";
   readonly formatVersion: 3;
   readonly profile: DefinitionCheckProfile;
+  readonly indexRequirements?: {
+    readonly audiences: readonly string[];
+    readonly publications: readonly (readonly [
+      subgraph: string,
+      coordinate: string,
+    ])[];
+    readonly capabilities: readonly string[];
+    readonly limits: Readonly<Record<string, number>>;
+  };
   readonly sourceSet: DefinitionSourceSet;
   readonly definitions: readonly (DefinitionRef & {
     readonly digest?: Sha256Digest;
@@ -625,10 +634,57 @@ export type ResolverCoordinateDefinition = {
     | "scalar";
 };
 
-/**
- * The compiler supplies this marker. Resolvers perform their own authorization.
- */
-export type SubgraphEntryAccess = { readonly kind: "manual" };
+export type SubgraphIndexLimit =
+  | { readonly all: true; readonly max: number }
+  | {
+      readonly argument: string;
+      readonly max: number;
+      readonly omitted?: "all" | number;
+      readonly null?: "all" | number;
+    };
+
+export type SubgraphIndexProjectionPath =
+  | readonly ["key", number]
+  | readonly ["value", string]
+  | readonly ["documentId" | "branch" | "itemId" | "arm"];
+
+export type SubgraphIndexBindingDefinition = {
+  readonly container: string;
+  readonly typeName: string;
+  readonly fieldName: string;
+} & (
+  | { readonly role: "container" }
+  | { readonly role: "constant"; readonly constant: string | number | boolean }
+  | {
+      readonly role: "data";
+      /** Null denotes the declaring package, resolved by the host on admission. */
+      readonly plan:
+        | readonly [string, number, string]
+        | readonly [string | null, string];
+      readonly planDigest: string;
+      readonly scope: Readonly<Record<string, string>>;
+      readonly keyNames: readonly string[];
+      readonly armTypes?: readonly string[];
+      readonly audience?: string;
+      readonly arguments: Readonly<Record<string, string>>;
+      readonly result: JsonValue;
+      readonly list?: {
+        readonly limit: SubgraphIndexLimit;
+        readonly mapper: Sha256Digest;
+        readonly projection: Readonly<
+          Record<string, SubgraphIndexProjectionPath>
+        >;
+      };
+    }
+);
+
+export type SubgraphEntryAccess =
+  | { readonly kind: "manual" }
+  | {
+      readonly kind: "index";
+      readonly binding: string;
+      readonly role: SubgraphIndexBindingDefinition["role"];
+    };
 
 type SubgraphRootEntryBase = {
   /** The author's key, which is stable across a GraphQL name change. */
@@ -676,7 +732,7 @@ export type SubgraphScalarReferenceDefinition =
 
 export type SubgraphDefinitionBase = {
   readonly kind: "powerhouse.subgraph";
-  readonly formatVersion: 1;
+  readonly formatVersion: 1 | 2;
   /** The instance and route segment name, not a new global identity. */
   readonly name: string;
   readonly compositionPolicy: "host-current";
@@ -690,6 +746,10 @@ export type SubgraphDefinition = SubgraphDefinitionBase &
         readonly hasSubscriptions: boolean;
         readonly types: readonly NamedGraphQLTypeDefinition[];
         readonly entries: readonly SubgraphEntryDefinition[];
+        readonly indexBindings?: Readonly<
+          Record<string, SubgraphIndexBindingDefinition>
+        >;
+        readonly publicationSignature?: Sha256Digest;
         readonly scalars: readonly SubgraphScalarReferenceDefinition[];
         /** The descriptions of the root types that have one. */
         readonly rootDescriptions?: {

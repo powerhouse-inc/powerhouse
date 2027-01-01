@@ -118,6 +118,69 @@ export function credentialRecordsDir(dataDir: string): string {
   return path.join(dataDir, ".ph", "credentials");
 }
 
+/**
+ * Follow the JSON files held by a host session or credential verifier.
+ * Native events can be lost during startup or a directory replacement.
+ * Check one directory stamp per second, listing names only after a change.
+ * A missing name is a hint. The owner must recheck the record before acting.
+ */
+export function watchRecordFiles(
+  dir: string,
+  records: ReadonlyMap<string, unknown>,
+  recheck: (id: string) => void,
+): () => void {
+  let stopped = false;
+  let checked: string | undefined;
+  const reconcile = setInterval(() => {
+    if (!records.size) return;
+    try {
+      const stat = fs.statSync(dir, { bigint: true, throwIfNoEntry: false });
+      const stamp = stat
+        ? `${stat.dev}:${stat.ino}:${stat.mtimeNs}:${stat.ctimeNs}`
+        : undefined;
+      if (stamp && checked === stamp) return;
+      const names = new Set(stat ? fs.readdirSync(dir) : []);
+      for (const id of records.keys()) {
+        if (stopped) return;
+        if (!names.has(`${id}.json`)) recheck(id);
+      }
+      checked = stamp;
+    } catch {
+      // An unreadable directory is not evidence that a record is gone.
+      checked = undefined;
+    }
+  }, 1000);
+  reconcile.unref();
+
+  let watcher: fs.FSWatcher | undefined;
+  try {
+    const active = fs.watch(dir, (_event, name) => {
+      if (stopped || watcher !== active) return;
+      const id = /^([0-9a-f]{32})\.json$/.exec(String(name ?? ""))?.[1];
+      if (!id || !records.has(id)) return;
+      try {
+        recheck(id);
+      } catch {
+        checked = undefined;
+      }
+    });
+    watcher = active;
+    active.on("error", () => {
+      active.close();
+      watcher = undefined;
+    });
+    active.unref();
+  } catch {
+    // The directory check continues on filesystems without native events.
+  }
+  return () => {
+    stopped = true;
+    clearInterval(reconcile);
+    watcher?.close();
+    watcher = undefined;
+  };
+}
+
 function withdrawalsDir(dataDir: string): string {
   return path.join(credentialRecordsDir(dataDir), "withdrawn");
 }

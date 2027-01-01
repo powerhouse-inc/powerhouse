@@ -277,13 +277,24 @@ export function formatDefinitionDiagnostic(
     diagnostic.received === undefined
       ? ""
       : ` Received: ${oneLine(diagnostic.received)}`;
+  const message = oneLine(diagnostic.message);
+  // Some clients display only the primary message. A complete location
+  // included there still belongs in JSON, but need only print it once.
   const related = (diagnostic.related ?? [])
+    .filter((location) => {
+      if (location.path.length || !location.source) return true;
+      const hint = oneLine(location.message);
+      return (
+        !hint.includes(formatDefinitionSource(location.source)) ||
+        !message.includes(hint)
+      );
+    })
     .map(
       (location) =>
         ` Related: ${formatSource(location.source)} ${formatPointer(location.path)}: ${oneLine(location.message)}`,
     )
     .join("");
-  return `${diagnostic.code} [${diagnostic.severity}/${diagnostic.phase}] ${where}: ${oneLine(diagnostic.message)}${expected}${received}${related} Repair: ${oneLine(diagnostic.repair)}`;
+  return `${diagnostic.code} [${diagnostic.severity}/${diagnostic.phase}] ${where}: ${message}${expected}${received}${related} Repair: ${oneLine(diagnostic.repair)}`;
 }
 
 /**

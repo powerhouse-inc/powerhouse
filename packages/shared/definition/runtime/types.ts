@@ -7,6 +7,7 @@ import type {
   UpgradeManifest,
 } from "../../document-model/index.js";
 import type { DocumentModelVersionDefinition } from "../model/types.js";
+import type { ModelIndexMap } from "../compiler/indexes/model/authoring.js";
 
 /**
  * An ordinary `DocumentModelModule` with typed actions and the
@@ -16,15 +17,23 @@ import type { DocumentModelVersionDefinition } from "../model/types.js";
 export type MaterializedDocumentModelModule<
   TState extends PHBaseState = PHBaseState,
   TActions extends Actions = Actions,
-> = Omit<DocumentModelModule<TState>, "actions" | "version"> & {
-  readonly version: number;
+  TIndexes extends ModelIndexMap = Record<never, never>,
+  TVersion extends number = number,
+> = Omit<DocumentModelModule<TState>, "actions" | "version" | "indexes"> & {
+  readonly version: TVersion;
+  readonly indexes: TIndexes;
   readonly actions: TActions;
   readonly definition: DocumentModelDefinition;
 };
 
 type ModuleOfVersion<T> =
-  T extends DocumentModelVersionDefinition<any, infer TState, infer TActions>
-    ? MaterializedDocumentModelModule<TState, TActions>
+  T extends DocumentModelVersionDefinition<
+    infer V,
+    infer TState,
+    infer TActions,
+    infer TIndexes
+  >
+    ? MaterializedDocumentModelModule<TState, TActions, TIndexes, V>
     : never;
 
 type VersionNumbered<TMember, TVersion extends number> =

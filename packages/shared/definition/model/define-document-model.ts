@@ -26,6 +26,7 @@ import {
   snapshotDataRecord,
   snapshotRecord,
 } from "../kernel/data-properties.js";
+import { currentModelObserver } from "../kernel/model-creation.js";
 import { DefinitionError, describeReceived } from "../kernel/diagnostics.js";
 import { isAuthoredSchemaName, isNFC } from "../kernel/primitives.js";
 import { modelDiagnostics } from "./diagnostic-codes.js";
@@ -793,12 +794,26 @@ function versionModules(
   contextId: symbol,
   documentType: string,
   versionConfig: unknown,
-): readonly ModuleDeclaration[] {
+): { modules: readonly ModuleDeclaration[]; indexes?: unknown } {
   const declaration = take(
     collector,
-    snapshotRecord(versionConfig, ["modules"], ["version"]),
-    ["modules"],
+    snapshotRecord(versionConfig, ["modules", "indexes"], ["version"]),
+    ["modules", "indexes"],
   );
+  if (
+    declaration &&
+    Object.hasOwn(declaration, "indexes") &&
+    typeof declaration.indexes !== "function"
+  ) {
+    collector.add({
+      code: "PH-DM-INDEX-REFERENCE",
+      path: ["indexes"],
+      message:
+        "A version's indexes must be declared by a synchronous callback.",
+      repair:
+        "Use indexes: ({ doc, index }) => ({ byName: index(doc.header.name) }).",
+    });
+  }
   const modules =
     declaration === undefined
       ? undefined
@@ -812,9 +827,9 @@ function versionModules(
       received: "absent",
       repair: "Pass every module token of this version in one array.",
     });
-    return [];
+    return { modules: [] };
   }
-  return modules.flatMap((module, index) => {
+  const declarations = modules.flatMap((module, index) => {
     const entry =
       module !== null && typeof module === "object"
         ? moduleDeclarations.get(module as ModelModuleToken)
@@ -843,6 +858,7 @@ function versionModules(
     });
     return [];
   });
+  return { modules: declarations, indexes: declaration?.indexes };
 }
 
 /**
@@ -892,7 +908,7 @@ export function defineDocumentModel<
     },
     version(versionConfig) {
       const collector = modelCollector(definitionRef);
-      const modules = versionModules(
+      const { modules, indexes } = versionModules(
         collector,
         contextId,
         normalized.id,
@@ -900,7 +916,7 @@ export function defineDocumentModel<
       );
       collector.throwIfFailed();
       const compiled = collector.capture(() =>
-        compileDocumentModelVersion(normalized, modules),
+        compileDocumentModelVersion(normalized, modules, indexes),
       );
       collector.throwIfFailed();
       if (compiled === undefined) {
@@ -915,6 +931,7 @@ export function defineDocumentModel<
       return token;
     },
   };
+  currentModelObserver()?.({ id: normalized.id, version: normalized.version });
   // Record-only builders are typed only for the models that may use them.
   return context as ContextFor<TId, TGlobal, TLocal, TVersion>;
 }

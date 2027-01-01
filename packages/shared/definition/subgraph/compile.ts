@@ -7,6 +7,8 @@ import type {
   NamedGraphQLTypeDefinition,
   SubgraphDefinition,
   SubgraphEntryDefinition,
+  SubgraphEntryAccess,
+  SubgraphIndexBindingDefinition,
   SubgraphScalarReferenceDefinition,
   TypeReferenceDefinition,
 } from "../../document-model/index.js";
@@ -25,7 +27,11 @@ import {
 import { buildValidator } from "../dsl/zod.js";
 import { DefinitionDiagnosticCollector } from "../kernel/diagnostic-collector.js";
 import { describeReceived } from "../kernel/diagnostics.js";
-import { compareCodeUnits } from "../kernel/primitives.js";
+import {
+  canonicalDigest,
+  canonicalJson,
+  compareCodeUnits,
+} from "../kernel/primitives.js";
 import {
   type SubgraphDiagnosticCode,
   subgraphDiagnostics,
@@ -373,7 +379,25 @@ export function compileSubgraph<TSubgraph, TRequest, TInfo>(input: {
   const subgraph = new SubgraphWalk(collector);
   const entries: SubgraphEntryDefinition[] = [];
   const bindings = new Map<string, AnyBinding>();
+  const indexBindings = new Map<string, SubgraphIndexBindingDefinition>();
   const computed = new Map<string, FieldDefinition[]>();
+  const accessOf = (
+    record: EntryRecord,
+    typeName: string,
+    fieldName: string,
+  ): SubgraphEntryAccess => {
+    if (!record.index) return { kind: "manual" };
+    const binding = typeName + "." + fieldName;
+    const { definition } = record.index;
+    indexBindings.set(binding, definition);
+    bindings.set(binding, {
+      kind: "index",
+      typeName,
+      fieldName,
+      binding: record.index,
+    });
+    return { kind: "index", role: definition.role, binding };
+  };
 
   records.forEach((record, index) => {
     if (
@@ -410,7 +434,7 @@ export function compileSubgraph<TSubgraph, TRequest, TInfo>(input: {
       deprecated: record.field.deprecated,
       args: parts.args,
       returns: parts.type,
-      access: { kind: "manual" },
+      access: accessOf(record, typeName, fieldName),
     });
     if (record.kind === "subscription") {
       if (record.subscribe === undefined) return;
@@ -487,7 +511,7 @@ export function compileSubgraph<TSubgraph, TRequest, TInfo>(input: {
         kind: "computed-field",
         typeName: definition.name,
         fieldName: field.name,
-        access: { kind: "manual" },
+        access: accessOf(record, definition.name, field.name),
       });
       if (record.resolve !== undefined) {
         bindings.set(coordinate, {
@@ -608,6 +632,56 @@ export function compileSubgraph<TSubgraph, TRequest, TInfo>(input: {
     },
   );
   const types = withEntityKeys(collector, withFields, keys);
+  const publications = new Set(
+    records.flatMap((record) =>
+      record?.publication ? [record.publication] : [],
+    ),
+  );
+  for (const publication of publications) {
+    for (const binding of publication) {
+      const { typeName, fieldName } = binding.definition;
+      const coordinate = typeName + "." + fieldName;
+      const entry = bindings.get(coordinate);
+      if (entry?.kind !== "index" || entry.binding !== binding) {
+        collector.add({
+          code: "PH-DM-INDEX-PUBLICATION",
+          path: ["entries", coordinate],
+          message: "A declared index field or its container is missing.",
+          repair: "Spread every entry returned by indexQueries together.",
+        });
+      }
+    }
+  }
+  for (const binding of indexBindings.values()) {
+    const root = indexBindings.get("Query." + binding.container);
+    const container = entries.find(
+      (entry) =>
+        entry.kind === "query" && entry.fieldName === binding.container,
+    );
+    const parent =
+      container?.kind === "query" ? namedTypeOf(container.returns) : undefined;
+    const type = types.find((type) => type.name === parent);
+    if (
+      root?.role !== "container" ||
+      type?.kind !== "object" ||
+      type.fields.length === 0 ||
+      (binding.role !== "container" && binding.typeName !== parent) ||
+      type.fields.some(
+        (field) =>
+          indexBindings.get(parent + "." + field.name)?.container !==
+          binding.container,
+      )
+    ) {
+      collector.add({
+        code: "PH-DM-INDEX-PUBLICATION",
+        path: ["entries", binding.container],
+        message:
+          "The managed container has an unbound or incorrectly bound field.",
+        repair:
+          "Spread the complete indexQueries result without adding other fields to its container.",
+      });
+    }
+  }
   walk.checkObjectFields(types);
   walk.checkInterfaceImplementations(types);
   checkInterfaceImplementers(collector, types);
@@ -650,7 +724,10 @@ export function compileSubgraph<TSubgraph, TRequest, TInfo>(input: {
   const scalars = subgraphScalars(walk.catalogScalars, walk.packageScalars);
   const definition: SubgraphDefinition & { readonly schemaKind: "typed" } = {
     kind: "powerhouse.subgraph",
-    formatVersion: 1,
+    formatVersion: indexBindings.size ? 2 : 1,
+    ...(indexBindings.size && {
+      indexBindings: Object.fromEntries(indexBindings),
+    }),
     name,
     compositionPolicy: "host-current",
     federationProfile: "host-current",
@@ -667,7 +744,14 @@ export function compileSubgraph<TSubgraph, TRequest, TInfo>(input: {
     ],
   };
   return {
-    definition,
+    definition: indexBindings.size
+      ? Object.freeze({
+          ...(JSON.parse(canonicalJson(definition), (_, value: unknown) =>
+            value && typeof value === "object" ? Object.freeze(value) : value,
+          ) as typeof definition),
+          publicationSignature: canonicalDigest(definition),
+        })
+      : definition,
     bindings: bindings as ReadonlyMap<
       string,
       SubgraphBinding<TSubgraph, TRequest, TInfo>

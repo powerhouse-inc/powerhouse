@@ -59,7 +59,7 @@ describe("argument defaults", () => {
 });
 
 describe("the entry union", () => {
-  it("is closed, and every entry is manual", () => {
+  it("admits only manual and checked index access", () => {
     const entries: readonly SubgraphEntryDefinition[] = [
       {
         kind: "query",
@@ -116,9 +116,9 @@ describe("the entry union", () => {
       "resolve-type",
       "is-type-of",
     ]);
-    expectTypeOf<SubgraphEntryDefinition["access"]>().toEqualTypeOf<{
-      readonly kind: "manual";
-    }>();
+    expectTypeOf<SubgraphEntryDefinition["access"]["kind"]>().toEqualTypeOf<
+      "manual" | "index"
+    >();
   });
 });
 

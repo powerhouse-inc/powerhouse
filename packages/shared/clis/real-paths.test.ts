@@ -4,11 +4,17 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  writeFileSync,
+  renameSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { pathWithin, realPathThroughExistingParent } from "./real-paths.js";
+import {
+  fileVersion,
+  pathWithin,
+  realPathThroughExistingParent,
+} from "./real-paths.js";
 
 const linkType = process.platform === "win32" ? "junction" : "dir";
 
@@ -75,4 +81,20 @@ describe("pathWithin", () => {
   ])("%s holds %s: %s", (rootDir, path, expected) => {
     expect(pathWithin(rootDir, path)).toBe(expected);
   });
+});
+
+it("distinguishes adding, replacing and deleting a watched input", () => {
+  const file = join(root, "model.ts");
+  const pending = join(root, "save.ts");
+  const files = [file, join(root, "unused.ts")];
+  const before = fileVersion(files);
+  writeFileSync(file, "one");
+  const initial = fileVersion(files);
+  expect(initial).not.toBe(before);
+  expect(fileVersion(files)).toBe(initial);
+  writeFileSync(pending, "two");
+  renameSync(pending, file);
+  expect(fileVersion(files)).not.toBe(initial);
+  rmSync(file);
+  expect(fileVersion(files)).toBe(before);
 });

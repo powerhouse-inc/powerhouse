@@ -59,6 +59,10 @@
       "source": "./definition/internal.ts",
       "import": "./dist/definition/internal.js"
     },
+    "./definition/selector-runtime": {
+      "source": "./definition/selector-runtime.ts",
+      "import": "./dist/definition/selector-runtime.js"
+    },
     "./definition/*": {
       "source": "./definition/*.ts"
     },
@@ -212,6 +216,8 @@
   },
   "dependencies": {
     "@noble/hashes": "^1.8.0",
+    "@types/luxon": "catalog:",
+    "@types/react": "catalog:",
     "cross-spawn": "catalog:",
     "dotenv": "catalog:",
     "@sindresorhus/fnv1a": "catalog:",
@@ -240,10 +246,8 @@
     "@types/cross-spawn": "catalog:",
     "@sentry/node-core": "^10.52.0",
     "@types/bun": "catalog:",
-    "@types/luxon": "catalog:",
     "@types/node": "catalog:",
     "@types/npm-package-arg": "catalog:",
-    "@types/react": "catalog:",
     "react": "catalog:",
     "rolldown": "catalog:",
     "tsdown": "catalog:",
