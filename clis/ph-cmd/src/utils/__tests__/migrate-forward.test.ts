@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  readFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -70,6 +76,54 @@ Move the project to 6.3 first, then run the same command again:
     expect(spawn.sync).not.toHaveBeenCalled();
   });
 
+  it("forwards index migration to a local build with the same version as an older release", async () => {
+    installPhCli("6.4.0-next.19");
+    const args = [
+      "--subgraphs",
+      "--index-mappings=map.json",
+      "--expect-plan",
+      "sha256:1234",
+      "--json",
+    ];
+    await expect(ph("migrate", ...args)).rejects.toThrow("--index-mappings");
+    expect(spawn.sync).not.toHaveBeenCalled();
+    const commands = join(
+      project,
+      "node_modules/@powerhousedao/ph-cli/COMMANDS.json",
+    );
+    writeFileSync(commands, "invalid");
+    await expect(ph("migrate", ...args)).rejects.toThrow("--expect-plan");
+    writeFileSync(
+      commands,
+      JSON.stringify({
+        commands: [
+          { path: "other", options: [{ name: "--index-mappings" }], flags: [] },
+          {
+            path: "migrate",
+            options: [{ name: "--expect-plan" }],
+            flags: [{ name: "--json" }, { name: "--subgraphs" }],
+          },
+        ],
+      }),
+    );
+    await expect(ph("migrate", ...args)).rejects.toThrow("--index-mappings");
+    expect(spawn.sync).not.toHaveBeenCalled();
+    writeFileSync(
+      commands,
+      readFileSync(
+        new URL("../../../../ph-cli/COMMANDS.json", import.meta.url),
+      ),
+    );
+    await ph("migrate", ...args);
+    expect(spawn.sync).toHaveBeenCalledOnce();
+    expect(vi.mocked(spawn.sync).mock.calls[0][1]).toEqual([
+      "exec",
+      "ph-cli",
+      "migrate",
+      ...args,
+    ]);
+  });
+
   it("forwards --help to show the project's own help", async () => {
     installPhCli("6.2.3");
     await ph("migrate", "--dry-run", "--help");
@@ -86,6 +140,31 @@ Move the project to 6.3 first, then run the same command again:
       "migrate",
       "dev",
     ]);
+  });
+});
+
+describe("project commands use the installed CLI without changing dependencies", () => {
+  it.each([
+    ["model", "inspect", "--json"],
+    ["model", "check", "--release", "--json"],
+    ["migrate", "--subgraphs", "--dry-run", "--json"],
+    ["migrate", "--subgraphs", "--expect-plan", "sha256:1234"],
+  ])("keeps the checked installation for ph %s %s %s", async (...args) => {
+    installPhCli("6.4.0-next.20");
+    vi.stubEnv("pnpm_config_verify_deps_before_run", "install");
+    await ph(...args);
+    const [program, forwarded, options] = vi.mocked(spawn.sync).mock.calls[0];
+    expect(program).toBe("pnpm");
+    expect(forwarded).toEqual(["exec", "ph-cli", ...args]);
+    expect(options?.env?.pnpm_config_verify_deps_before_run).toBe("false");
+    expect(process.env.pnpm_config_verify_deps_before_run).toBe("install");
+  });
+
+  it("preserves dependency checks for unrelated commands", async () => {
+    vi.stubEnv("pnpm_config_verify_deps_before_run", "error");
+    await ph("generate", "document-model");
+    const [, , options] = vi.mocked(spawn.sync).mock.calls[0];
+    expect(options?.env?.pnpm_config_verify_deps_before_run).toBe("error");
   });
 });
 

@@ -41,6 +41,32 @@ function installedPhCliVersion(projectPath: string): string | undefined {
   }
 }
 
+// A locally packed build can share a version with an older published CLI.
+function installedMigrateOptions(projectPath: string): Set<string> | undefined {
+  const file = join(
+    projectPath,
+    "node_modules",
+    PH_CLI_PACKAGE,
+    "COMMANDS.json",
+  );
+  try {
+    const { commands } = JSON.parse(readFileSync(file, "utf8")) as {
+      commands: {
+        path: string;
+        options: { name: string }[];
+        flags: { name: string }[];
+      }[];
+    };
+    const migrate = commands.find((command) => command.path === "migrate");
+    if (!migrate) return undefined;
+    return new Set(
+      [...migrate.options, ...migrate.flags].map(({ name }) => name),
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 /** The hint `ph migrate` stops with when the project's ph-cli predates
  * options in `args`. */
 function migrateHintForProject(
@@ -54,7 +80,10 @@ function migrateHintForProject(
   }
   const phCliVersion = installedPhCliVersion(projectPath);
   if (!phCliVersion) return undefined;
-  const unsupported = unsupportedMigrateOptions(options, phCliVersion);
+  const advertised = installedMigrateOptions(projectPath);
+  const unsupported = advertised
+    ? options.filter((option) => !advertised.has(option))
+    : unsupportedMigrateOptions(options, phCliVersion);
   if (unsupported.length === 0) return undefined;
   return projectMigrateHint({
     phCliVersion,
@@ -113,6 +142,11 @@ export async function executePhCliCommand(phCliCommand: string) {
   }
 
   const { command, args } = resolved;
+  // pnpm exec can replace the CLI we just checked and write a lockfile during a preview.
+  const useInstalledCli =
+    projectPath &&
+    command === "pnpm" &&
+    (phCliCommand === "model" || phCliCommand === "migrate");
   // spawn (not a shell-joined string) so args with shell metacharacters — e.g.
   // `connect build --json '{"a":"b"}'` — survive intact. cross-spawn keeps that
   // guarantee on Windows too: `command` here is an npx/pnpm/yarn `.cmd` shim,
@@ -124,6 +158,7 @@ export async function executePhCliCommand(phCliCommand: string) {
     // Relative path arguments mean the caller's cwd, not the project root.
     env: {
       ...process.env,
+      ...(useInstalledCli && { pnpm_config_verify_deps_before_run: "false" }),
       [CALLER_CWD_ENV]: process.env[CALLER_CWD_ENV] ?? process.cwd(),
     },
   });
