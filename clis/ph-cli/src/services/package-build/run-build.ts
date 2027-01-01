@@ -3,6 +3,7 @@ import { createDetectionCache } from "@powerhousedao/shared/build-pieces";
 import { detect } from "package-manager-detector";
 import type { BuildArgs } from "../../types.js";
 import { runBuildSteps } from "./pipeline/run-steps.js";
+import { BuildRefusal } from "./pipeline/steps.js";
 import { openBuildSession } from "./staging/open.js";
 import type { BuildSession } from "./staging/session.js";
 import { entriesCleanedBy } from "./steps/bundles.js";
@@ -15,7 +16,7 @@ export type BuildOptions = {
   readonly steps?: readonly StandardBuildStep[];
   /**
    * Check the package's definitions, importing its modules in a child
-   * process. Only `ph build` asks; `--release` always checks.
+   * process. Releases and managed index builds always check.
    */
   readonly checkDefinitions?: boolean;
   /**
@@ -84,6 +85,8 @@ export interface PackageBuildResult {
   /** False when tsc failed (type errors, or no tsconfig) and the build went
    * on despite it. */
   typesOk: boolean;
+  /** Selector approvals shared with the Connect page build. */
+  readonly indexManifest?: BuildContext["findings"]["indexManifest"];
 }
 
 /**
@@ -99,6 +102,15 @@ export async function buildPackage(
   const { outDir } = args;
   const projectRoot = process.cwd();
   const steps = options.steps ?? standardBuildSteps;
+  if (
+    !args.release &&
+    (args.against !== undefined || args.indexProfile !== undefined)
+  ) {
+    throw new BuildRefusal(
+      "ph build requires --release with --against or --index-profile.",
+      2,
+    );
+  }
   const session = await openBuildSession({
     packageRoot: projectRoot,
     outDir,
@@ -134,7 +146,8 @@ export async function buildPackage(
     await runBuildSteps(steps, ctx, session);
     // Last, so it is the line a finished build leaves on screen.
     if (!ctx.findings.typesOk) console.warn(`\n${UNSAFE_BUILD_WARNING}`);
-    return { typesOk: ctx.findings.typesOk };
+    const { typesOk, indexManifest } = ctx.findings;
+    return { typesOk, ...(indexManifest && { indexManifest }) };
   } finally {
     stopListening();
     session.rollback();

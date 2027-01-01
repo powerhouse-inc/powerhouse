@@ -8,6 +8,7 @@ import {
 import { publishedFiles, readReleaseApproval, revisionFiles } from "./files.js";
 import { packedDigests, packRelease, type PackedRelease } from "./pack.js";
 import type { FileDigest } from "./revision.js";
+import { verifyApprovedIndexes } from "./index-approval.js";
 
 /**
  * Compares the package as it is now with its release approval: the files
@@ -22,7 +23,7 @@ export function verifyRelease(
 ): ReleaseDecision {
   if (read.kind !== "found") return decisionWithoutApproval(read);
   const { approval } = read;
-  return verifyReleaseApproval(approval, {
+  const decision = verifyReleaseApproval(approval, {
     phCliVersion: getVersion(),
     files: revisionFiles(packageRoot, [
       approval.outDir,
@@ -30,6 +31,15 @@ export function verifyRelease(
     ]),
     publishedFiles: published ?? publishedFiles(packageRoot),
   });
+  if (decision.decision === "approved" && approval.indexes) {
+    const reason = verifyApprovedIndexes(
+      packageRoot,
+      approval.outDir,
+      approval.indexes,
+    );
+    if (reason) return { decision: "stale", reasons: [reason] };
+  }
+  return decision;
 }
 
 const HEADLINES: Readonly<Record<ReleaseDecision["decision"], string>> = {

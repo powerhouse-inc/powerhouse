@@ -1,9 +1,11 @@
 import type { DefinitionCheckReport } from "@powerhousedao/shared/document-model";
 import { fork } from "node:child_process";
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import type {
   DefinitionsProfile,
+  DefinitionsArguments,
   DefinitionsReply,
 } from "../../model/definitions-worker.js";
 import type { BuildSession } from "../staging/session.js";
@@ -40,17 +42,33 @@ export function checkInChild<P extends DefinitionsProfile>(
   profile: P,
   session: BuildSession,
   timeoutMs: number,
+  args: DefinitionsArguments = {},
 ): Promise<DefinitionsReply<P>> {
   const worker = definitionsWorker();
   return new Promise((resolve) => {
     let reply: DefinitionsReply<P> | undefined;
     let killedFor: string | undefined;
     // The package's modules print to the build's stderr, as under `ph model`.
-    const child = fork(worker.path, [projectRoot, profile], {
-      cwd: projectRoot,
-      execArgv: worker.execArgv,
-      stdio: ["ignore", 2, 2, "ipc"],
-    });
+    const { against, indexProfile, outDir, stage, expectedDigest } = args;
+    const child = fork(
+      worker.path,
+      [
+        projectRoot,
+        profile,
+        JSON.stringify({
+          against,
+          indexProfile,
+          outDir,
+          stage,
+          expectedDigest,
+        }),
+      ],
+      {
+        cwd: projectRoot,
+        execArgv: worker.execArgv,
+        stdio: ["ignore", 2, 2, "ipc"],
+      },
+    );
     const kill = (why: string) => {
       killedFor ??= why;
       child.kill("SIGKILL");
@@ -88,23 +106,21 @@ export function checkInChild<P extends DefinitionsProfile>(
   });
 }
 
-/**
- * Checks the package's definitions after tsc and before any bundle, when
- * `ph build` asks or with `--release`. Without `--release` it checks the
- * package when discovery finds a `defineDocumentModel` model directory or cannot read
- * the models directory, never stops the build, and skips without a word a
- * package with no `defineDocumentModel` model. With `--release`
- * (experimental) it runs the release profile over every model, stored ones
- * included, and stops the build when the check is invalid or cannot run, a
- * configuration error included. The package's modules load only in the
- * definitions worker, which has `timeoutMs` to report.
+/** The definitions worker is the only process that imports the package.
+ * Index errors stop ordinary builds too, before stale plans can be emitted.
  */
 export function definitionsStepWithin(timeoutMs: number): StandardBuildStep {
   return {
     id: "definitions",
     after: ["typecheck"],
     run: async ({ args, checkDefinitions, projectRoot, session, findings }) => {
-      if (!args.release && !checkDefinitions) return;
+      if (!args.release && !checkDefinitions && !findings.managedIndexes)
+        return;
+      const checksIndexes =
+        findings.managedIndexes ||
+        args.indexProfile !== undefined ||
+        args.against !== undefined ||
+        existsSync(join(projectRoot, "indexes"));
       if (!args.release) {
         const { resolveDefinitionSelection } =
           await import("document-model/tooling");
@@ -112,7 +128,7 @@ export function definitionsStepWithin(timeoutMs: number): StandardBuildStep {
           configFile: join(projectRoot, "powerhouse.config.json"),
           allowMissingConfig: true,
         });
-        if (selection.status === "skipped") return;
+        if (selection.status === "skipped" && !checksIndexes) return;
       }
       const { renderCheckReport } = await import("../../model/render.js");
       const printReport = (report: DefinitionCheckReport) => {
@@ -132,8 +148,29 @@ export function definitionsStepWithin(timeoutMs: number): StandardBuildStep {
           "edit",
           session,
           timeoutMs,
+          args,
         );
-        if (edit.ok) printReport(edit.result);
+        if (edit.ok) {
+          findings.indexManifest = edit.indexManifest;
+          if (
+            edit.result.diagnostics.some(
+              (d) =>
+                d.severity === "error" && d.code.startsWith("PH-DM-INDEX-"),
+            ) ||
+            ((edit.indexManifest || checksIndexes) &&
+              ["invalid", "failed"].includes(edit.result.status))
+          ) {
+            throw new BuildRefusal(
+              `✘ Index definition checks stopped the build:\n${renderCheckReport(edit.result)}`,
+              edit.result.status === "failed" ? 2 : 1,
+            );
+          }
+          printReport(edit.result);
+        } else if (checksIndexes)
+          throw new BuildRefusal(
+            `✘ The index definition check could not run: ${edit.message}`,
+            2,
+          );
         else
           console.warn(`⚠ The definition check could not run: ${edit.message}`);
         return;
@@ -143,18 +180,24 @@ export function definitionsStepWithin(timeoutMs: number): StandardBuildStep {
         "release",
         session,
         timeoutMs,
+        args,
       );
       if (!release.ok) {
         throw new BuildRefusal(
           `✘ The definition check could not run: ${release.message}`,
+          checksIndexes ? 2 : 1,
         );
       }
       const { status } = release.result.report;
       if (status === "invalid" || status === "failed") {
         throw new BuildRefusal(
           `✘ The release definition check stopped the build:\n${renderCheckReport(release.result.report)}`,
+          status === "failed" && (checksIndexes || release.indexManifest)
+            ? 2
+            : 1,
         );
       }
+      findings.indexManifest = release.indexManifest;
       findings.release = release.result;
       printReport(release.result.report);
     },

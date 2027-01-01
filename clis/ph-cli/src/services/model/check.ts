@@ -2,6 +2,8 @@ import type { DefinitionCheckReport } from "@powerhousedao/shared/document-model
 import {
   checkProjectDefinitions,
   documentModelChecks,
+  type IndexReviewOptions,
+  type IndexReview,
   type ProjectDefinitions,
   subgraphChecks,
 } from "document-model/tooling";
@@ -15,6 +17,8 @@ import {
   runModelCommand,
 } from "./run.js";
 import { renderCheckReport } from "./render.js";
+import { prepareIndexReview } from "./indexes.js";
+import { readIndexReviewOptions } from "../release/indexes.js";
 
 async function subgraphContributions(
   project: ProjectDefinitions,
@@ -37,25 +41,42 @@ export const definitionChecks = {
   edit: async (
     project: ProjectDefinitions,
     modules: ProjectModules,
+    options: IndexReviewOptions = readIndexReviewOptions(project.packageRoot),
+    onIndexes?: (indexes: IndexReview) => void,
   ): Promise<DefinitionCheckReport> => {
     const contributions = await subgraphContributions(project, modules);
-    if (contributions === undefined) return checkProjectDefinitions(project);
-    return checkProjectDefinitions(
-      { ...project, ...contributions.input },
-      {
-        checks: [...documentModelChecks, ...contributions.checks],
-        definitions: contributions.inventory,
-      },
-    );
+    const indexes = await prepareIndexReview(project, {
+      ...options,
+      subgraphs: contributions?.input.subgraphs.described,
+    });
+    const checked = { ...project, indexReview: indexes };
+    const report =
+      contributions === undefined
+        ? await checkProjectDefinitions(checked)
+        : await checkProjectDefinitions(
+            { ...checked, ...contributions.input },
+            {
+              checks: [...documentModelChecks, ...contributions.checks],
+              definitions: contributions.inventory,
+            },
+          );
+    onIndexes?.(indexes);
+    return report;
   },
   release: async (
     project: ProjectDefinitions,
     modules: ProjectModules,
+    options: IndexReviewOptions = readIndexReviewOptions(project.packageRoot),
   ): Promise<ReleaseCheck> => {
     const contributions = await subgraphContributions(project, modules);
+    const indexReview = await prepareIndexReview(project, {
+      ...options,
+      release: true,
+      subgraphs: contributions?.input.subgraphs.described,
+    });
     const { checkForRelease } = await import("../release/evidence.js");
     return await checkForRelease(
-      project,
+      { ...project, indexReview },
       modules,
       contributions === undefined ? {} : { contributions },
     );
@@ -68,10 +89,18 @@ export async function runModelCheck(
     readonly json: boolean;
     readonly release?: boolean;
     readonly prepack?: boolean;
+    readonly against?: string;
+    readonly indexProfile?: string;
   },
   options: ModelRunOptions = {},
 ): Promise<number> {
   if (args.prepack) {
+    if (args.against !== undefined || args.indexProfile !== undefined) {
+      (options.streams ?? processStreams).err(
+        "ph model check --prepack cannot take --against or --index-profile.\n",
+      );
+      return 2;
+    }
     if (args.release) {
       (options.streams ?? processStreams).err(
         "ph model check could not run: --prepack and --release cannot be combined.\n",
@@ -80,14 +109,19 @@ export async function runModelCheck(
     }
     return await runPrepackCheck(args.json, options);
   }
+  const comparison = readIndexReviewOptions(
+    options.projectRoot ?? process.cwd(),
+    args,
+  );
   return await runModelCommand(
     {
       name: "ph model check",
       json: args.json,
       read: async (project, modules) =>
         args.release
-          ? (await definitionChecks.release(project, modules)).report
-          : await definitionChecks.edit(project, modules),
+          ? (await definitionChecks.release(project, modules, comparison))
+              .report
+          : await definitionChecks.edit(project, modules, comparison),
       render: renderCheckReport,
     },
     options,

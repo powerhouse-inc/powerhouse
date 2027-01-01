@@ -1,3 +1,4 @@
+import { assertUnlinkedProjectFile } from "@powerhousedao/shared/clis/real-paths";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -10,15 +11,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import {
-  dirname,
-  isAbsolute,
-  join,
-  posix,
-  relative,
-  resolve,
-  sep,
-} from "node:path";
+import { dirname, join, posix, relative, sep } from "node:path";
 
 /** Directories that never hold the package's own sources. */
 const SKIPPED_DIRS = new Set([
@@ -78,6 +71,7 @@ export function ignoredByGit(projectDir: string): (path: string) => boolean {
 export function readProjectFiles(
   projectDir: string,
   pattern: RegExp,
+  onSymlink?: (path: string) => void,
 ): Map<string, Buffer> {
   const files = new Map<string, Buffer>();
   const ignored = ignoredByGit(projectDir);
@@ -87,6 +81,8 @@ export function readProjectFiles(
       const local = toPosix(relative(projectDir, path));
       if (entry.isDirectory()) {
         if (!SKIPPED_DIRS.has(entry.name) && !ignored(local)) visit(path);
+      } else if (onSymlink && entry.isSymbolicLink()) {
+        if (!SKIPPED_DIRS.has(entry.name) && !ignored(local)) onSymlink(local);
       } else if (
         entry.isFile() &&
         pattern.test(entry.name) &&
@@ -117,27 +113,7 @@ export function assertChangesWritable(
   projectDir: string,
   changes: readonly { readonly path: string }[],
 ): void {
-  const root = resolve(projectDir);
-  for (const { path } of changes) {
-    let current = resolve(root, path);
-    const local = relative(root, current);
-    if (
-      local === "" ||
-      local === ".." ||
-      local.startsWith(`..${sep}`) ||
-      isAbsolute(local)
-    ) {
-      throw new Error(`${path} is not a file inside this project.`);
-    }
-    while (current !== root) {
-      if (lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) {
-        throw new Error(
-          `${toPosix(relative(root, current))} is a symbolic link. Replace it with a regular project file or directory before migrating; its target was not changed.`,
-        );
-      }
-      current = dirname(current);
-    }
-  }
+  for (const { path } of changes) assertUnlinkedProjectFile(projectDir, path);
 }
 
 /**

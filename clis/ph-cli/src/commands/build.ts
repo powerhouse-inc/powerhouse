@@ -8,6 +8,10 @@ Build a Powerhouse package for publishing: a browser bundle and a node bundle of
 document models, scalars, editors, subgraphs and processors, type declarations, and its
 stylesheet.
 
+Managed index releases require --release --against <file> and a release
+authority history selected by PH_INDEX_RELEASE_HISTORY. Supply --index-profile
+<file> with --release to check the intended deployment.
+
 Pieces under pieces/ are built too, each into its own self-contained module under
 dist/node/pieces/<name>, with a descriptor.json and package.json written beside it and
 the piece listed in dist/powerhouse.manifest.json. A piece takes the package's version: an

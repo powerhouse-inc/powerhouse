@@ -70,7 +70,9 @@ describe("Studio's dev-server plugins", () => {
 
     const { config } = await studioConfig();
 
-    expect(config.plugins).toEqual([]);
+    expect(config.plugins).toEqual([
+      expect.objectContaining({ name: "ph:studio-owner" }),
+    ]);
     expect(resolveConnectDevPlugins).not.toHaveBeenCalled();
   });
 
@@ -83,7 +85,10 @@ describe("Studio's dev-server plugins", () => {
       devPlugins: { entries: ["acme-inspector"], where: "hosts/lab/host.js" },
     });
 
-    expect(config.plugins).toEqual([INSPECTOR]);
+    expect(config.plugins).toEqual([
+      expect.objectContaining({ name: "ph:studio-owner" }),
+      INSPECTOR,
+    ]);
     expect(resolveConnectDevPlugins).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         projectRoot: project,

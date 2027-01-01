@@ -3,6 +3,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -164,6 +165,27 @@ export function writeProject(files: Readonly<Record<string, string>>): string {
   }
   installSubgraphDependencies(root);
   return root;
+}
+
+export function linkProjectFile(
+  target: string,
+  file: string,
+  skip: (message: string) => void,
+) {
+  try {
+    symlinkSync(target, file, "file");
+  } catch (error) {
+    if (
+      process.platform === "win32" &&
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "EPERM"
+    ) {
+      skip("Windows file symlink privilege is unavailable");
+      return;
+    }
+    throw error;
+  }
 }
 
 /** Every file of the project outside node_modules, by its `/`-separated relative path. */

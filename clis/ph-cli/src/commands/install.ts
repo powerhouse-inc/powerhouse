@@ -138,8 +138,10 @@ Resolution order for the registry URL:
             scopes.add(scope);
           }
         }
+        // pnpm 12 accepts scoped registry overrides through --config.
+        const option = packageManager === "pnpm" ? "--config." : "--";
         const scopeRegistryArgs = Array.from(scopes).map(
-          (scope) => `--${scope}:registry=${registryUrl}`,
+          (scope) => `${option}${scope}:registry=${registryUrl}`,
         );
 
         const minReleaseAgeArgs =

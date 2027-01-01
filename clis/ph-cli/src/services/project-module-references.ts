@@ -1,3 +1,4 @@
+import { readTypeScriptConfig } from "@powerhousedao/shared/clis/real-paths";
 import { realpathSync } from "node:fs";
 import { basename, join, posix, relative } from "node:path";
 import { ts } from "ts-morph";
@@ -44,23 +45,14 @@ export function projectModuleReferences(
 ): readonly ProjectModuleReference[] {
   const root = realpathSync(projectDir);
   const configPath = ts.findConfigFile(root, (file) => ts.sys.fileExists(file));
-  const configured =
-    configPath === undefined
-      ? undefined
-      : ts.getParsedCommandLineOfConfigFile(
-          configPath,
-          {},
-          {
-            ...ts.sys,
-            onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
-              throw new Error(
-                ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"),
-              );
-            },
-          },
-        );
+  const { options: configured, issue } = readTypeScriptConfig(
+    ts,
+    root,
+    configPath,
+  );
+  if (issue) throw new Error("Invalid tsconfig.json. " + issue);
   const options: ts.CompilerOptions = {
-    ...configured?.options,
+    ...configured,
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
     resolvePackageJsonImports: true,

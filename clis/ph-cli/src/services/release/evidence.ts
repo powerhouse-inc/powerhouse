@@ -4,6 +4,7 @@ import {
   type DefinitionCheck,
   documentModelChecks,
   type HostValidationEvidence,
+  type IndexReview,
   type ProjectDefinitions,
   type ReleaseCheckInput,
   releaseChecks,
@@ -26,6 +27,7 @@ const SCALARS_ENTRY = "./scalars/index.ts";
 
 /** What the release profile found: the report, and the evidence an approval records. */
 export type ReleaseCheck = {
+  readonly indexes?: IndexReview;
   readonly report: DefinitionCheckReport;
   readonly host: HostValidationEvidence;
   readonly scalars: readonly ScalarBinding[];
@@ -168,6 +170,7 @@ export async function checkForRelease<TInput extends object>(
         );
   return {
     report,
+    ...(project.indexReview?.manifest && { indexes: project.indexReview }),
     host,
     scalars: scalarBindings(
       project.artifacts,

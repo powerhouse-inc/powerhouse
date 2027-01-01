@@ -1,29 +1,34 @@
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-const phRun = (file: string) =>
-  fileURLToPath(new URL(`../ph-run/src/${file}`, import.meta.url));
+const phRun = (name: string, file: string) => ({
+  find: `@powerhousedao/ph-run/${name}`,
+  replacement: fileURLToPath(new URL(`../ph-run/src/${file}`, import.meta.url)),
+});
 
 export default defineConfig({
   resolve: {
     // Its source rather than its build, so a test can mock what it's made of.
-    alias: {
-      "@powerhousedao/ph-run/service-args": phRun("services/service-args.ts"),
-      "@powerhousedao/ph-run/connect-serve": phRun("services/connect-serve.ts"),
-      "@powerhousedao/ph-run/connect-server": phRun(
-        "services/connect-server.ts",
-      ),
-      "@powerhousedao/ph-run/local-sign-in": phRun("services/local-sign-in.ts"),
-      "@powerhousedao/ph-run/member-config": phRun("runners/member-config.ts"),
-      "@powerhousedao/ph-run/runners/connect": phRun("runners/connect.ts"),
-      "@powerhousedao/ph-run/runners/switchboard": phRun(
-        "runners/switchboard.ts",
-      ),
-      "@powerhousedao/ph-run/start-run": phRun("services/run/start-run.ts"),
-      "@powerhousedao/ph-run/switchboard": phRun("services/switchboard.ts"),
-    },
+    alias: [
+      // Apollo builds the gateway schema with the CommonJS copy of graphql.
+      // Validate receipt selections with that same copy, as Node does.
+      {
+        find: /^graphql$/,
+        replacement: createRequire(import.meta.url).resolve("graphql"),
+      },
+      phRun("service-args", "services/service-args.ts"),
+      phRun("connect-serve", "services/connect-serve.ts"),
+      phRun("connect-server", "services/connect-server.ts"),
+      phRun("local-sign-in", "services/local-sign-in.ts"),
+      phRun("member-config", "runners/member-config.ts"),
+      phRun("runners/connect", "runners/connect.ts"),
+      phRun("runners/switchboard", "runners/switchboard.ts"),
+      phRun("start-run", "services/run/start-run.ts"),
+      phRun("switchboard", "services/switchboard.ts"),
+    ],
   },
   test: {
     include: ["test/**/*.test.ts"],

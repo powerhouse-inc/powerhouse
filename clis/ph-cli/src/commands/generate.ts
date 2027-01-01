@@ -32,6 +32,7 @@ export const generateCmds = {
 
 export const generate = subcommands({
   name: "generate",
-  description: `The generate command scaffolds Powerhouse modules. With --dir or --all it updates the barrels, the manifest and the files codegen owns for modules that exist. It keeps the code you write, with one exception: when the \`editor.tsx\` of an editor or app has no function named \`Editor\`, it writes the scaffold again over that editor or app.`,
+  description:
+    "Scaffold a Powerhouse module with a subcommand. Run ph generate document-model --all to refresh existing models, their barrels and the manifest. Pass --dir or --all after the subcommand. If an editor or app has no function named Editor in editor.tsx, generation replaces that file with the scaffold.",
   cmds: generateCmds,
 });

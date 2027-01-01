@@ -8,12 +8,14 @@ import { distManifestStep, offeredRoutesStep, piecesStep } from "./pieces.js";
 import { releaseApprovalStep, releaseStartStep } from "./release-approval.js";
 import { stylesheetStep } from "./stylesheet.js";
 import { typecheckStep } from "./typecheck.js";
+import { indexBarrelsStep, indexManifestStep } from "./indexes.js";
 
 /**
  * `ph build`'s steps in the order they run. Another phase inserts its own
  * with `[...standardBuildSteps, ...more]` and `after` on the step it follows.
  */
 export const standardBuildSteps: readonly StandardBuildStep[] = [
+  indexBarrelsStep,
   releaseStartStep,
   manifestNameStep,
   piecesOutDirStep,
@@ -28,5 +30,6 @@ export const standardBuildSteps: readonly StandardBuildStep[] = [
   offeredRoutesStep,
   cliExportStep,
   stylesheetStep,
+  indexManifestStep,
   releaseApprovalStep,
 ];

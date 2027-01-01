@@ -33,6 +33,7 @@
     }
   },
   "files": [
+    "COMMANDS.json",
     "dist"
   ],
   "scripts": {

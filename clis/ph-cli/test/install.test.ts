@@ -121,6 +121,27 @@ describe("install", () => {
   // being installed, so transitive deps stay on the manager's default.
   const routedTo = (url: string) => `--@powerhousedao:registry=${url}`;
 
+  it("uses pnpm's config option to scope the registry to the installed package", async () => {
+    const projectPath = projectWithConfig({});
+    mockGetProjectInfo.mockResolvedValue({
+      projectPath,
+      localProjectPath: projectPath,
+      globalProjectPath: undefined,
+      packageManager: "pnpm",
+      isGlobal: false,
+    });
+    await runInstallHandler({
+      dependencies: ["@powerhousedao/test-pkg"],
+      registry: "http://127.0.0.1:5912",
+    });
+    expect(mockExecSync).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "pnpm add @powerhousedao/test-pkg@1.0.0 --config.@powerhousedao:registry=http://127.0.0.1:5912",
+      ),
+      expect.objectContaining({ cwd: projectPath }),
+    );
+  });
+
   describe("registry resolution", () => {
     it("should use --registry flag over config and env", async () => {
       process.env.PH_REGISTRY_URL = "https://env-registry.io";

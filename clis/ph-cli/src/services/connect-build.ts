@@ -163,6 +163,7 @@ export async function runConnectBuild(
     dirname,
     cliConnectOverride: connectOverride,
     cliPackageRegistryUrl: packageRegistryUrl,
+    indexManifest: packageBuild.indexManifest,
     dynamicBase,
     favicon,
     routes,

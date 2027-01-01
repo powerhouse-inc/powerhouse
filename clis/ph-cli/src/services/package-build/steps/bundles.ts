@@ -32,6 +32,7 @@ import {
 } from "../../../utils/sync-connect-routes.js";
 import { BuildRefusal } from "../pipeline/steps.js";
 import type { StandardBuildStep } from "./context.js";
+import { indexSelectorPlugins } from "./index-selectors.js";
 import { stageLogger } from "./stage-logger.js";
 
 /**
@@ -89,6 +90,7 @@ export const browserBundleStep: StandardBuildStep = {
     const config = buildBrowserBuildConfig({
       sharedDeps,
       plugins: [
+        ...(await indexSelectorPlugins(ctx)),
         externalDepsPlugin(trace, new Map(), {
           root: projectRoot,
           browser: true,
@@ -164,6 +166,7 @@ export const nodeBundleStep: StandardBuildStep = {
       ...buildNodeBuildConfig({
         sharedDeps: !args.noSharedDeps,
         plugins: [
+          ...(await indexSelectorPlugins(ctx)),
           // Editors never run on a host; document models and scalars run in Connect too.
           externalDepsPlugin(trace, findings.external, {
             root: projectRoot,
@@ -244,6 +247,7 @@ export const cliBundleStep: StandardBuildStep = {
         declared,
         sharedDeps: !args.noSharedDeps,
         plugins: [
+          ...(await indexSelectorPlugins(ctx)),
           externalDepsPlugin(trace, external, {
             root: projectRoot,
             ignoreDirs: ["editors"],

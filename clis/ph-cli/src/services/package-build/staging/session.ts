@@ -87,6 +87,7 @@ export type BuildSession = {
   readonly writesPackageDist: boolean;
   /** The directory every output write targets. */
   stage(): string;
+  protectGenerated(paths: readonly string[]): boolean;
   /**
    * Call before tsc runs, with what it is about to write. Returns the
    * generated config tsc builds instead when it can write into the stage.
@@ -302,6 +303,19 @@ export class StagedBuildSession implements BuildSession {
     }
     this.seeded = true;
     return stage;
+  }
+
+  protectGenerated(paths: readonly string[]): boolean {
+    this.assertOpen();
+    this.protectCompilerOutputs(paths.map((path) => ({ path, kind: "file" })));
+    const protectedPaths = new Set(
+      this.journal.compiler?.map((snapshot) => snapshot.path),
+    );
+    return paths.every((path) =>
+      protectedPaths.has(
+        toJournalPath(this.packageRoot, realPathThroughExistingParent(path)),
+      ),
+    );
   }
 
   async prepareCompiler(compiler: CompilerRun): Promise<string | undefined> {

@@ -9,6 +9,8 @@ import {
 } from "./run.js";
 import { renderInspectionReport } from "./render.js";
 import { readProjectSubgraphs } from "./subgraphs.js";
+import { readIndexReviewOptions } from "../release/indexes.js";
+import { prepareIndexReview } from "./indexes.js";
 
 type Selection = { readonly documentType: string; readonly version: number };
 
@@ -36,11 +38,21 @@ function parseModelSelector(
 
 /** `ph model inspect [<documentType>@<version>]`. Returns the exit code. */
 export async function runModelInspect(
-  args: { readonly selector?: string; readonly json: boolean },
+  args: {
+    readonly selector?: string;
+    readonly json: boolean;
+    readonly against?: string;
+  },
   options: ModelRunOptions = {},
 ): Promise<number> {
   let selection: Selection | undefined;
   if (args.selector !== undefined) {
+    if (args.against !== undefined) {
+      (options.streams ?? processStreams).err(
+        "--against requires full package inspection. Omit the model selector.\n",
+      );
+      return 2;
+    }
     const parsed = parseModelSelector(args.selector);
     if (!parsed.ok) {
       (options.streams ?? processStreams).err(`${parsed.message}\n`);
@@ -48,19 +60,32 @@ export async function runModelInspect(
     }
     selection = parsed.selection;
   }
+  const comparison = readIndexReviewOptions(
+    options.projectRoot ?? process.cwd(),
+    args,
+  );
   return await runModelCommand(
     {
       name: "ph model inspect",
       json: args.json,
       read: async (project, modules) => {
-        if (selection !== undefined) {
-          return inspectProjectDefinitions(project, { selection });
+        const subgraphs =
+          selection === undefined
+            ? await readProjectSubgraphs(project, modules)
+            : undefined;
+        const indexReview = await prepareIndexReview(project, {
+          ...comparison,
+          subgraphs: subgraphs?.input.described,
+        });
+        const checked = { ...project, indexReview };
+        const report = inspectProjectDefinitions(checked, { selection });
+        if (selection !== undefined && project.indexDeclarations) {
+          const { catalogDigest: _, ...selected } = report;
+          return selected;
         }
-        const report = inspectProjectDefinitions(project);
-        const subgraphs = await readProjectSubgraphs(project, modules);
         return subgraphs === undefined
           ? report
-          : withSubgraphInspection(project, report, subgraphs.input);
+          : withSubgraphInspection(checked, report, subgraphs.input);
       },
       render: renderInspectionReport,
     },

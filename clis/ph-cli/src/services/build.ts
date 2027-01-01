@@ -34,16 +34,22 @@ async function withSubgraphStep(options: BuildOptions): Promise<BuildOptions> {
  * runner start from. A refusal (missing tsc or tailwindcss, type errors not
  * accepted, a release check that fails) prints its message and exits 1 once
  * the previous output is back, as these callers have always seen it.
- * Only `ph build` passes `checkDefinitions`, so the other callers import
- * none of the package's modules. A command that adds steps passes
+ * Only `ph build` requests general definition checks. Managed indexes
+ * always need their checked programs. A command that adds steps passes
  * `[...standardBuildSteps, ...its own]` as `steps`.
  */
 export async function runBuild(
-  args: BuildArgs,
+  args: Omit<BuildArgs, "against" | "indexProfile"> & {
+    readonly against?: string;
+    readonly indexProfile?: string;
+  },
   options: BuildOptions = {},
 ): Promise<PackageBuildResult> {
   try {
-    return await buildPackage(args, await withSubgraphStep(options));
+    return await buildPackage(
+      { against: undefined, indexProfile: undefined, ...args },
+      await withSubgraphStep(options),
+    );
   } catch (error) {
     if (!(error instanceof BuildRefusal)) throw error;
     console.error(error.message);

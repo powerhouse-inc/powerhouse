@@ -6,6 +6,7 @@ import type {
   TraceFiles,
 } from "@powerhousedao/shared/build-pieces";
 import type { Agent } from "package-manager-detector";
+import type { IndexManifest } from "document-model/tooling";
 import type { NormalizedPackageJson } from "read-pkg";
 import type { BuildArgs } from "../../../types.js";
 import type { ReleaseCheck } from "../../release/evidence.js";
@@ -15,6 +16,8 @@ import type { BuildSession } from "../staging/session.js";
 
 /** What one step learns that a later step reads. */
 export type BuildFindings = {
+  indexManifest?: IndexManifest;
+  managedIndexes?: boolean;
   /** The package offers Connect routes (connect-routes). */
   offersRoutes: boolean;
   /** tsc reported no type errors (typecheck). */

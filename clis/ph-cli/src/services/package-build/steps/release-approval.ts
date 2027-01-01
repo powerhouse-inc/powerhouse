@@ -3,10 +3,12 @@ import { isAbsolute, join } from "node:path";
 import { getVersion } from "../../../get-version.js";
 import {
   listed,
-  PH_CLI_BINDING,
+  approvalBindings,
+  type ApprovedIndexes,
   RELEASE_APPROVAL_PATH,
 } from "../../release/approval.js";
 import { checkPackedConsumer } from "../../release/consumer.js";
+import { INDEX_MANIFEST_FILE } from "../../release/indexes.js";
 import {
   packagePath,
   revisionFiles,
@@ -92,6 +94,7 @@ export const releaseApprovalStep: StandardBuildStep = {
         outputDirectories(projectRoot, outDir, session.output),
         findings,
         session,
+        args.against,
       );
     }
   },
@@ -102,6 +105,7 @@ async function recordApproval(
   outputs: readonly [string, ...string[]],
   findings: BuildFindings,
   session: BuildSession,
+  against: string | undefined,
 ): Promise<void> {
   const plan = planApproval({
     typesOk: findings.typesOk,
@@ -125,17 +129,34 @@ async function recordApproval(
     throw notWritten(error instanceof Error ? error.message : String(error));
   }
   let published: FileDigest[];
+  let indexes: ApprovedIndexes | undefined;
   const stop = new AbortController();
   const unwatch = session.onCancel(() => {
     stop.abort();
     packed.dispose();
   });
   try {
+    try {
+      const manifest = packed.files.get(`${output}/${INDEX_MANIFEST_FILE}`);
+      if (release.indexes || manifest) {
+        const { approveIndexManifest } =
+          await import("../../release/index-approval.js");
+        indexes = approveIndexManifest(
+          projectRoot,
+          release.indexes,
+          against,
+          manifest,
+        );
+      }
+    } catch (error) {
+      throw notWritten(error instanceof Error ? error.message : String(error));
+    }
     const failures = await checkPackedConsumer(
       projectRoot,
       packed,
       unbuiltExports(projectRoot, findings),
       stop.signal,
+      indexes && { output, manifest: release.indexes!.manifest! },
     );
     if (failures.length > 0) {
       throw notWritten(
@@ -154,10 +175,11 @@ async function recordApproval(
     phCliVersion,
     outDir: output,
     packageRevision: {
-      digest: packageRevision(files, { [PH_CLI_BINDING]: phCliVersion }),
+      digest: packageRevision(files, approvalBindings(phCliVersion, indexes)),
       excluded,
     },
     publishedFiles: published,
+    ...(indexes && { indexes }),
     report: {
       profile: "release",
       status: release.report.status,

@@ -88,6 +88,9 @@ class InPlaceSession implements BuildSession {
   stage(): string {
     return this.logical;
   }
+  protectGenerated(): boolean {
+    return false;
+  }
   prepareCompiler(): Promise<undefined> {
     return Promise.resolve(undefined);
   }

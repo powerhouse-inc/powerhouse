@@ -7,6 +7,7 @@ import { migrate } from "../src/commands/migrate.js";
 import { startMigrate } from "../src/services/migrate.js";
 import type { MigrateArgs } from "../src/types.js";
 import {
+  linkProjectFile,
   snapshot,
   TWIN_FILES,
   writeProject,
@@ -106,8 +107,13 @@ function runMigrate(
   let output = "";
   const write = vi
     .spyOn(process.stdout, "write")
-    .mockImplementation((chunk: string | Uint8Array) => {
+    .mockImplementation((chunk, encodingOrCallback, callback) => {
       output += String(chunk);
+      const done =
+        typeof encodingOrCallback === "function"
+          ? encodingOrCallback
+          : callback;
+      if (done) queueMicrotask(() => done());
       return true;
     });
   const cwd = vi.spyOn(process, "cwd").mockReturnValue(root);
@@ -131,6 +137,9 @@ function runMigrate(
       documentModel: [],
       renameConflictingTypes: undefined,
       strictResolvers: undefined,
+      json: undefined,
+      expectPlan: undefined,
+      indexMappings: undefined,
       identity: undefined,
       renownUrl: "https://renown.test",
       dryRun: undefined,
@@ -630,17 +639,19 @@ export class StatsSubgraph extends BaseSubgraph {
     120_000,
   );
 
-  it("refuses a symlinked schema output without changing its target", async () => {
+  it("refuses a symlinked schema output without changing its target", async ({
+    skip,
+  }) => {
     const root = writeProject({
       "subgraphs/link/index.ts":
         'import { BaseSubgraph } from "@powerhousedao/reactor-api"; import { gql } from "graphql-tag"; export class LinkSubgraph extends BaseSubgraph { name = "link"; typeDefs = gql`type Query { value: Int }`; resolvers = { Query: { value: () => 1 } }; }',
       "subgraphs/link/authored.ts": "export const authored = 42;\n",
     });
     try {
-      symlinkSync(
+      linkProjectFile(
         join(root, "subgraphs/link/authored.ts"),
         join(root, "subgraphs/link/schema.ts"),
-        "file",
+        skip,
       );
       const before = snapshot(root);
       const result = await runMigrate(root, { subgraphs: true });
@@ -788,7 +799,7 @@ describe("ph migrate --subgraphs in a git work tree", () => {
 });
 
 describe("ph migrate --subgraphs on a subgraph built with defineIndexSubgraph", () => {
-  it("skips it without failing, and refuses it when it is named", async () => {
+  it("blocks an unverified definition with and without a named selection", async () => {
     const root = writeProject({
       "subgraphs/mail/index.ts": `import { defineIndexSubgraph } from "@powerhousedao/reactor-api";
 export const MailSubgraph = defineIndexSubgraph({});
@@ -796,16 +807,14 @@ export const MailSubgraph = defineIndexSubgraph({});
     });
     try {
       const before = snapshot(root);
-      expect(await runMigrate(root, { subgraphs: true })).toEqual({
-        code: 0,
-        output:
-          "subgraphs/mail: a legacy subgraph built with defineIndexSubgraph, which ph migrate cannot convert yet; skipped. The host serves it unchanged.\n",
-      });
-      expect(await runMigrate(root, { subgraph: ["mail"] })).toEqual({
-        code: 1,
-        output:
-          "subgraphs/mail: not converted\n  subgraphs/mail/index.ts:2: The subgraph is built with defineIndexSubgraph, a legacy subgraph that ph migrate cannot convert yet. Its per-field readable-documents access, which wraps each query handler, has no equivalent in a `Subgraph` class.\n    Leave this subgraph as it is. The host serves it unchanged.\n",
-      });
+      for (const options of [{ subgraphs: true }, { subgraph: ["mail"] }]) {
+        const { code, output } = await runMigrate(root, options);
+        expect(code).toBe(1);
+        expect(output).toContain("./subgraphs/mail/index.ts:2");
+        expect(output).toContain("PH-INDEX-MIGRATION-REQUIRED");
+        expect(output).toContain("--index-mappings");
+        expect(output).not.toContain("host serves");
+      }
       expect(snapshot(root)).toEqual(before);
     } finally {
       rmSync(root, { recursive: true, force: true });

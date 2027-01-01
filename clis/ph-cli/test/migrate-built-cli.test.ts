@@ -48,3 +48,44 @@ export class HelloSubgraph extends BaseSubgraph {
     project.dispose();
   }
 }, 240_000);
+
+it("finishes piped migration reports and errors before exiting", () => {
+  const project = createModelProject("empty");
+  try {
+    // Hold each write for one turn to reproduce backpressure even on small reports.
+    const slowReader = `
+      for (const stream of [process.stdout, process.stderr]) {
+        const write = stream.write.bind(stream);
+        stream.write = (...args) => {
+          stream.cork();
+          setImmediate(() => stream.uncork());
+          return write(...args);
+        };
+      }
+    `;
+    const run = (...args: string[]) =>
+      spawnSync(
+        process.execPath,
+        [
+          `--import=data:text/javascript,${encodeURIComponent(slowReader)}`,
+          cli,
+          "migrate",
+          ...args,
+        ],
+        {
+          cwd: project.root,
+          env: { ...process.env, CI: "1", PH_NO_TELEMETRY: "1" },
+          encoding: "utf8",
+          timeout: 60_000,
+        },
+      );
+    const preview = run("--subgraphs", "--dry-run");
+    expect(preview.status, preview.stdout + preview.stderr).toBe(0);
+    expect(preview.stdout).toContain("No legacy subgraphs to convert.");
+    const refused = run("--strict-resolvers");
+    expect(refused.status, refused.stdout + refused.stderr).toBe(1);
+    expect(refused.stderr).toContain("--strict-resolvers applies only");
+  } finally {
+    project.dispose();
+  }
+}, 120_000);

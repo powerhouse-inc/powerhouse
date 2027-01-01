@@ -8,7 +8,7 @@ const EXPERIMENTAL =
   "Experimental: the command, its output and the JSON report can change in any release.";
 
 const EXIT_CODES = `Exit codes:
-  0  ok, or skipped. Skipped means the package has no document model, so
+  0  ok, or skipped. Skipped means the package has no managed definitions, so
      nothing was checked. Read "status".
   1  invalid. The models were read and at least one is wrong.
   2  failed. The configuration or a module could not be read, the arguments
@@ -33,6 +33,12 @@ its module is evaluated.
 --release (experimental) runs the checks \`ph build --release\` runs: these,
 the release checks, and host validation, which validates every model and the
 package's scalars entry as a host that installed the package would.
+
+Use --against <file> to compare managed indexes with the accepted manifest
+or a verified first-release record. Managed releases require --against and
+operator-supplied PH_INDEX_RELEASE_HISTORY. PH_INDEX_RELEASE_LINE selects the
+release line (default "default"). Use --index-profile <file> to check a target
+deployment's routes, audience references, capabilities and budgets.
 
 --prepack (experimental) loads nothing. It reads the release approval
 \`ph build --release\` wrote in .ph/build/release-approval.json and exits 0
@@ -67,8 +73,11 @@ export const modelInspect = command({
   name: "inspect",
   description: `Describe this package's document models without checking them: for each
 model its digest and compatibility, and for each of its versions the source,
-scopes, scalars and operations. With <documentType>@<version>, describe that
-version only and add its full definition to the JSON report. Writes nothing.
+scopes, scalars, operations and indexes. A full report also lists package
+indexes, restrictions, publications and changes. Use --against <file> with
+PH_INDEX_RELEASE_HISTORY for a verified comparison. With <documentType>@<version>,
+describe that version only and add its full definition to the JSON report.
+Writes nothing.
 
 ${EXIT_CODES}
 

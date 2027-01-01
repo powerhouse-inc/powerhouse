@@ -4,6 +4,7 @@ import {
   type ProjectModules,
   readProjectDefinitions,
 } from "@powerhousedao/codegen/utils";
+import { exitAfterOutput } from "../../utils/exit-after-output.js";
 
 export type ModelStreams = {
   readonly out: (text: string) => void;
@@ -110,7 +111,5 @@ export async function exitWithModelCommand(
     : processStreams;
   if (json) redirectStdout(processStreams.err);
   const code = await run(streams);
-  return await new Promise<never>(() => {
-    process.stderr.write("", () => writeStdout("", () => process.exit(code)));
-  });
+  return exitAfterOutput(code, writeStdout);
 }

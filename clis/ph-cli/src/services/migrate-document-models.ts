@@ -11,6 +11,10 @@ import {
   storedSpecification,
 } from "@powerhousedao/codegen";
 import { documentModelsDirOf } from "@powerhousedao/codegen/utils";
+import {
+  assertUnlinkedProjectFile,
+  realPathThroughExistingParent,
+} from "@powerhousedao/shared/clis/real-paths";
 import type {
   DefinitionDiagnostic,
   DocumentModelDefinition,
@@ -81,14 +85,23 @@ export async function migrateDocumentModels(
     options.out ?? ((text: string) => void process.stdout.write(text));
   const { projectDir } = options;
   let resolved: { readonly path: string };
+  let modelsDir: string;
   try {
     resolved = documentModelsDirOf(projectDir);
+    // The source inventory walks regular directories and keys files by
+    // their on-disk spelling. Never plan a conversion through a junction.
+    assertUnlinkedProjectFile(projectDir, resolved.path);
+    modelsDir = toPosix(
+      relative(
+        realPathThroughExistingParent(projectDir),
+        realPathThroughExistingParent(resolved.path),
+      ),
+    );
   } catch (error) {
-    out(`${errorText(error)}\n`);
+    out(`documentModelsDir: ${errorText(error)}\n`);
     return 1;
   }
   assertVersionedDocumentModels(projectDir);
-  const modelsDir = toPosix(relative(projectDir, resolved.path));
   const directories = new Map(
     discoverDocumentModelDirectories(projectDir, resolved.path).directories.map(
       (directory) => [directory.name, directory] as const,
@@ -367,7 +380,14 @@ async function rewriteRecordForm(
     unread.length > 0 &&
     before.diagnostics
       .filter(({ severity }) => severity === "error")
-      .every(({ code }) => code === "PH-INSPECT-SELECTION-UNKNOWN")
+      .every(
+        ({ code, source }) =>
+          code === "PH-INSPECT-SELECTION-UNKNOWN" ||
+          (code === "PH-PKG-DEFINITION-UNREGISTERED" &&
+            unread.some((version) =>
+              source?.specifier.startsWith(`./${label}/v${version}/`),
+            )),
+      )
   ) {
     return `not rewritten. ${label} does not export version ${unread.join(", ")} of ${rewrite.documentType}, so the rewrite could not be checked. Export it from ${label}/index.ts, or rewrite its records by hand, then migrate again.`;
   }

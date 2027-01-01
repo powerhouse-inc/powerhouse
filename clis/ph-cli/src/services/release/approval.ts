@@ -24,10 +24,27 @@ const hostFinding = z.looseObject({
   scalar: z.string().optional(),
 });
 
+const digest = z.templateLiteral([
+  "sha256:",
+  z.string().regex(/^[0-9a-f]{64}$/),
+]);
+const approvedIndexes = z.object({
+  manifestDigest: digest,
+  catalogDigest: digest,
+  baselineDigest: digest,
+  baseline: z.looseObject({
+    kind: z.enum(["powerhouse.index-baseline", "powerhouse.index-manifest"]),
+    formatVersion: z.literal(1),
+    packageName: z.string().min(1),
+    releaseLine: z.string().min(1),
+  }),
+});
+
 const approvalSchema = z.object({
   kind: z.literal("powerhouse.release-approval"),
   formatVersion: z.literal(1),
   phCliVersion: z.string(),
+  indexes: approvedIndexes.optional(),
   /** POSIX, relative to the package root: the output directory the build replaced. */
   outDir: z.string(),
   packageRevision: z.object({
@@ -68,6 +85,21 @@ const approvalSchema = z.object({
 
 /** `.ph/build/release-approval.json`: what a successful `ph build --release` checked and built. */
 export type ReleaseApproval = z.infer<typeof approvalSchema>;
+export type ApprovedIndexes = NonNullable<ReleaseApproval["indexes"]>;
+
+export function approvalBindings(
+  version: string,
+  indexes?: ApprovedIndexes,
+): Readonly<Record<string, string>> {
+  return {
+    [PH_CLI_BINDING]: version,
+    ...(indexes && {
+      indexManifest: indexes.manifestDigest,
+      indexCatalog: indexes.catalogDigest,
+      indexBaseline: indexes.baselineDigest,
+    }),
+  };
+}
 
 /** One scalar the package's models use, and the package and version that provide it. */
 export type ScalarBinding = ReleaseApproval["scalars"][number];
@@ -158,6 +190,29 @@ function describeFinding(
 function refusalReasons(approval: ReleaseApproval): string[] {
   const { report, hostValidation } = approval;
   const reasons: string[] = [];
+  const catalogs = report.definitions.filter(
+    (entry) => entry.kind === "package" && typeof entry.digest === "string",
+  );
+  if (approval.indexes) {
+    const { catalogDigest, baseline } = approval.indexes;
+    if (
+      catalogs.length !== 1 ||
+      catalogs[0].key !== baseline.packageName ||
+      catalogs[0].digest !== catalogDigest
+    )
+      reasons.push(
+        "the checked package inventory does not match the approved index catalog",
+      );
+  } else if (
+    catalogs.length ||
+    approval.publishedFiles.some(
+      (file) => file.path === `${approval.outDir}/index-manifest.json`,
+    )
+  ) {
+    reasons.push(
+      "the managed package has no approved index manifest or comparison baseline",
+    );
+  }
   if (report.status === "invalid" || report.status === "failed") {
     reasons.push(`its release check reported ${report.status}`);
   }
@@ -183,9 +238,10 @@ function staleReasons(
     );
   }
   // Under the approval's own binding, so a new ph-cli alone does not read as edited files.
-  const revision = packageRevision(current.files, {
-    [PH_CLI_BINDING]: approval.phCliVersion,
-  });
+  const revision = packageRevision(
+    current.files,
+    approvalBindings(approval.phCliVersion, approval.indexes),
+  );
   if (revision !== approval.packageRevision.digest) {
     reasons.push("the package's files changed since the approval was made");
   }

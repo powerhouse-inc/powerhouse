@@ -82,6 +82,7 @@ describe("runConnectStudio with sign-in by link", () => {
   it("answers the endpoint ahead of the served files and vite, for its own port", async () => {
     const plugins = await devPlugins();
     expect(plugins.map((p) => p.name)).toEqual([
+      "ph:studio-owner",
       "ph:local-sign-in",
       "ph:serve-files",
     ]);
@@ -91,7 +92,7 @@ describe("runConnectStudio with sign-in by link", () => {
     const address = node.address();
     const port = typeof address === "object" && address ? address.port : 0;
     const used: Middleware[] = [];
-    (plugins[0]!.configureServer as (server: unknown) => void)({
+    (plugins[1]!.configureServer as (server: unknown) => void)({
       middlewares: { use: (m: Middleware) => used.push(m) },
       config: { base: "/" },
       httpServer: { address: () => ({ port }) },

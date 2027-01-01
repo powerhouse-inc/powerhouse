@@ -1,6 +1,7 @@
 import { migrateArgs } from "@powerhousedao/shared/clis/args";
 import { LEGACY_RENOWN_URL } from "@powerhousedao/shared/clis/constants";
 import { command } from "cmd-ts";
+import { exitAfterOutput } from "../utils/exit-after-output.js";
 
 /**
  * Set on a `ph migrate` this one re-executes, once its identity step ran, so
@@ -26,27 +27,47 @@ export const migrate = command({
     "Run migrations. `ph migrate` runs the identity step first (what a project kept of identities before Powerhouse 6.4; `--identity` runs it alone), then moves the project to a version. --document-models and --subgraphs convert legacy document models and legacy subgraphs.",
   handler: async (args) => {
     if (args.debug) {
-      console.log(args);
+      if (args.json) console.error(args);
+      else console.log(args);
     }
+    const managed =
+      args.json ||
+      args.indexMappings !== undefined ||
+      args.expectPlan !== undefined;
     if (args.renownUrl !== undefined && !isHttpUrl(args.renownUrl)) {
       console.error(
         `--renown-url takes the http: or https: URL of a Renown, such as ${LEGACY_RENOWN_URL}; "${args.renownUrl}" is none.`,
       );
-      process.exit(1);
+      return exitAfterOutput(managed ? 2 : 1);
     }
     const models = args.documentModels || args.documentModel.length > 0;
     const subgraphs = args.subgraphs || args.subgraph.length > 0;
+    if (
+      managed &&
+      (!subgraphs ||
+        models ||
+        args.identity ||
+        args.force ||
+        args.version ||
+        args.versionPositional ||
+        args.renameConflictingTypes)
+    ) {
+      console.error(
+        "--json, --index-mappings and --expect-plan require --subgraphs or --subgraph alone.",
+      );
+      return exitAfterOutput(2);
+    }
     if (args.strictResolvers && !subgraphs) {
       console.error(
         "--strict-resolvers applies only with --subgraphs or --subgraph.",
       );
-      process.exit(1);
+      return exitAfterOutput(1);
     }
     if (args.renameConflictingTypes && !models) {
       console.error(
         "--rename-conflicting-types applies only with --document-models or --document-model.",
       );
-      process.exit(1);
+      return exitAfterOutput(1);
     }
     /**
      * The identity step, or undefined outside a Powerhouse project (unless
@@ -88,23 +109,23 @@ export const migrate = command({
         console.error(
           "--identity runs the identity step alone: it takes no version, no --force and no other step.",
         );
-        process.exit(1);
+        return exitAfterOutput(1);
       }
       const code = await identityStep();
       if (code === undefined) {
         console.error(
           `ph migrate --identity: ${NOT_IN_PROJECT}. Run it in the project, or set PH_USER_DATA_DIR to the data folder it acts on.`,
         );
-        process.exit(1);
+        return exitAfterOutput(1);
       }
-      process.exit(code);
+      return exitAfterOutput(code);
     }
     if (models || subgraphs) {
       if (args.versionPositional ?? args.version ?? args.force) {
         console.error(
           "--document-models, --document-model, --subgraphs and --subgraph convert legacy document models and legacy subgraphs and upgrade nothing; they take no version and no --force.",
         );
-        process.exit(1);
+        return exitAfterOutput(1);
       }
       let code = 0;
       if (models) {
@@ -120,14 +141,26 @@ export const migrate = command({
       if (subgraphs) {
         const { migrateSubgraphs } =
           await import("../services/migrate-subgraphs.js");
-        code |= await migrateSubgraphs({
+        const options = {
           projectDir: process.cwd(),
           dirs: args.subgraph,
           dryRun: Boolean(args.dryRun),
           strictResolvers: Boolean(args.strictResolvers),
-        });
+          ...(args.indexMappings !== undefined && {
+            indexMappings: args.indexMappings,
+          }),
+          ...(args.expectPlan !== undefined && { expectPlan: args.expectPlan }),
+        };
+        if (args.json) {
+          const { exitWithModelCommand } =
+            await import("../services/model/run.js");
+          return await exitWithModelCommand(true, ({ out }) =>
+            migrateSubgraphs({ ...options, json: true, out }),
+          );
+        }
+        code = Math.max(code, await migrateSubgraphs(options));
       }
-      process.exit(code);
+      return exitAfterOutput(code);
     }
     // The version is checked first, so a mistyped one stops the command
     // before the identity step withdraws anything. Then the identity step; a
@@ -146,6 +179,6 @@ export const migrate = command({
       }
     }
     await startMigrate(args, target);
-    process.exit(identityCode);
+    return exitAfterOutput(identityCode);
   },
 });

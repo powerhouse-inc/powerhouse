@@ -6,6 +6,7 @@ import type {
 import {
   type DefinitionInspectionReport,
   type DocumentModelInspection,
+  type IndexInspection,
   formatDefinitionDiagnostic,
   formatDefinitionSource,
   type SubgraphInspection,
@@ -52,6 +53,18 @@ export function renderCheckReport(report: DefinitionCheckReport): string {
       ({ kind, key, version, source }) =>
         `  ${kind} ${key}${version === undefined ? "" : ` v${version}`} ${formatDefinitionSource(source)}`,
     ),
+    ...(report.indexRequirements
+      ? [
+          `  index capabilities ${report.indexRequirements.capabilities.join(", ") || "none"}`,
+          `  audiences ${report.indexRequirements.audiences.join(", ") || "none"}`,
+          ...report.indexRequirements.publications.map(
+            ([name, coordinate]) => `  publication ${name}.${coordinate}`,
+          ),
+          ...Object.entries(report.indexRequirements.limits).map(
+            ([name, value]) => `  limit ${name} ${value}`,
+          ),
+        ]
+      : []),
     ...diagnosticLines(report.diagnostics),
   ].join("\n");
 }
@@ -70,6 +83,30 @@ function operationLine(
     `input ${operation.input ?? "none"}`,
     ...(errors.length === 0 ? [] : [`errors ${errors.join(", ")}`]),
   ].join("  ");
+}
+
+function indexLines(entry: IndexInspection): string[] {
+  const coverage = entry.coverage.map(
+    (c) =>
+      `${c.documentType}@${c.coveredVersions.join(",")}${
+        c.inventory === "unknown"
+          ? " (external inventory unknown)"
+          : c.uncoveredVersions.length
+            ? ` (uncovered ${c.uncoveredVersions.join(", ")})`
+            : ""
+      }`,
+  );
+  return [
+    `    index ${entry.name}  ${entry.kind} ${entry.hit.kind}  ${entry.scope}`,
+    `      declaration ${formatDefinitionSource(entry.declaration)}`,
+    `      import ${entry.handle.exportPath.join(".")} from ${entry.handle.specifier}`,
+    `      key ${entry.key.map((k) => `${k.type} ${k.direction} nulls ${k.nulls}`).join(", ") || "none"}`,
+    ...coverage.map((c) => `      covers ${c}`),
+    ...(entry.access.audience
+      ? [`      audience ${entry.access.audience}`]
+      : []),
+    `      example ${JSON.stringify(entry.example)}`,
+  ];
 }
 
 function versionLines(
@@ -91,6 +128,7 @@ function versionLines(
       `    module ${module.name}`,
       ...module.operations.map(operationLine),
     ]),
+    ...model.indexes.flatMap(indexLines),
   ];
 }
 
@@ -137,6 +175,20 @@ export function renderInspectionReport(
         ]
       : []),
     ...report.families.flatMap(familyLines),
+    ...(report.catalogDigest ? [`catalog ${report.catalogDigest}`] : []),
+    ...(report.packageIndexes ?? []).flatMap(indexLines),
+    ...(report.indexRestrictions ?? []).map(
+      (r) =>
+        `  restricted ${r.documentType}@${r.version}  ${r.deny.map((p) => p.join(".")).join(", ")}`,
+    ),
+    ...(report.publications ?? []).map(
+      (p) =>
+        `  publication ${p.subgraph}.${p.coordinate}  ${JSON.stringify(p.target)}  ${p.wireNames.join(", ")}`,
+    ),
+    ...(report.changes ?? []).map(
+      (c) =>
+        `  ${c.change} ${c.publication?.join(".") ?? JSON.stringify(c.id)}${c.actions.length ? `  ${c.actions.join(", ")}` : ""}`,
+    ),
     ...(report.definition === undefined
       ? []
       : ["The full definition of this model is in --json, as `definition`."]),

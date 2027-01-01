@@ -23,7 +23,7 @@ import {
   migrateDocumentModels,
 } from "../src/services/migrate-document-models.js";
 import { writeLegacyModel } from "./legacy-model.js";
-import { snapshot } from "./migrate-subgraphs-project.js";
+import { linkProjectFile, snapshot } from "./migrate-subgraphs-project.js";
 import {
   check,
   createModelProject,
@@ -257,6 +257,39 @@ function edit(root: string, path: string, change: (text: string) => string) {
 }
 
 describe("ph migrate --document-models", () => {
+  it.each([
+    ["malformed", '{"compilerOptions":{"paths":'],
+    ["invalid target", '{"compilerOptions":{"paths":{"lib":null}}}'],
+    ["inherited", '{"extends":"./base.json"}'],
+    ["missing base", '{"extends":"./absent.json"}'],
+    ["missing package", '{"extends":["./valid.json","@acme/config/base"]}'],
+    ["circular", '{"extends":"./tsconfig.json"}'],
+    ["scalar paths", '{"compilerOptions":{"paths":"./lib"}}'],
+  ])(
+    "leaves the source untouched when tsconfig is %s",
+    async (kind, config) => {
+      const root = await notesProject();
+      writeFileSync(join(root, "valid.json"), "{}");
+      writeFileSync(join(root, "tsconfig.json"), config);
+      writeFileSync(join(root, "base.json"), '{"compilerOptions":{"paths":');
+      const before = snapshot(root);
+      for (const dryRun of [true, false]) {
+        const result = await run(root, dryRun);
+        expect(result.code).toBe(1);
+        expect(result.output).toContain("tsconfig.json");
+        expect(result.output).not.toMatch(
+          /Debug Failure|TypeError|not a function/,
+        );
+        if (kind === "inherited") expect(result.output).toContain("base.json");
+        if (kind === "missing base")
+          expect(result.output).toContain("absent.json");
+        if (kind === "missing package")
+          expect(result.output).toContain("@acme/config/base");
+        expect(snapshot(root)).toEqual(before);
+      }
+    },
+  );
+
   it.each(["dist", "build"])(
     "refuses a model alias whose runtime condition loads a different file in %s",
     async (outputDir) => {
@@ -369,9 +402,73 @@ describe("ph migrate --document-models", () => {
     120_000,
   );
 
-  it.each(["file", "directory", "manifest"] as const)(
+  it("stops before converting a model if the generated package entry is linked", async ({
+    skip,
+  }) => {
+    const root = await notesProject();
+    const target = join(root, "saved.ts");
+    const link = join(root, "index.ts");
+    const original =
+      "/** This file is auto-generated and updated by codegen */\nexport { indexes } from './document-models/index.js';\n";
+    writeFileSync(target, original);
+    rmSync(link, { force: true });
+    linkProjectFile(target, link, skip);
+    const before = snapshot(root);
+    for (const dryRun of [true, false]) {
+      const result = await run(root, dryRun);
+      expect(result.code).toBe(1);
+      expect(result.output).toContain("index.ts is a symbolic link");
+      expect(snapshot(root)).toEqual(before);
+      expect(readFileSync(target, "utf8")).toBe(original);
+    }
+  });
+
+  it("names a linked models directory before planning a migration", async () => {
+    const root = await notesProject();
+    symlinkSync(
+      join(root, "document-models"),
+      join(root, "models"),
+      "junction",
+    );
+    writeFileSync(
+      join(root, "powerhouse.config.json"),
+      JSON.stringify({ documentModelsDir: "./models" }),
+    );
+    const before = snapshot(root);
+    for (const preview of [true, false]) {
+      const { code, output } = await run(root, preview);
+      expect(code).toBe(1);
+      expect(output).toContain("models is a symbolic link");
+      expect(output).toContain("documentModelsDir");
+      expect(snapshot(root)).toEqual(before);
+    }
+  });
+
+  it("uses the on-disk spelling of the models directory for migration", async ({
+    skip,
+  }) => {
+    const root = await notesProject();
+    if (!existsSync(join(root, "DOCUMENT-MODELS")))
+      return skip("case-sensitive volume");
+    writeFileSync(
+      join(root, "powerhouse.config.json"),
+      JSON.stringify({ documentModelsDir: "./DOCUMENT-MODELS" }),
+    );
+    const before = snapshot(root);
+    const preview = await run(root, true);
+    expect(preview.code, preview.output).toBe(0);
+    expect(snapshot(root)).toEqual(before);
+    const migrated = await run(root);
+    expect(migrated.code, migrated.output).toBe(0);
+    expect(
+      existsSync(join(root, "document-models/notes/v1/definition.ts")),
+    ).toBe(true);
+  }, 120_000);
+
+  it.for(["file", "directory", "manifest"] as const)(
     "refuses a symlinked output %s without overwriting its authored target",
-    async (kind) => {
+    { timeout: 120_000 },
+    async (kind, { skip }) => {
       const root = await notesProject();
       const version = join(root, "document-models/notes/v1");
       const target =
@@ -391,11 +488,8 @@ describe("ph migrate --document-models", () => {
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, authored);
       if (kind === "manifest") rmSync(link);
-      symlinkSync(
-        kind === "directory" ? dirname(target) : target,
-        link,
-        kind === "directory" ? "junction" : "file",
-      );
+      if (kind === "directory") symlinkSync(dirname(target), link, "junction");
+      else linkProjectFile(target, link, skip);
       const before = snapshot(root);
       const linkedTo = readlinkSync(link);
       const preview = await run(root, true);
@@ -409,7 +503,6 @@ describe("ph migrate --document-models", () => {
       expect(snapshot(root)).toEqual(before);
       expect(readlinkSync(link)).toBe(linkedTo);
     },
-    120_000,
   );
 
   it("converts the model, checks every version against its stored definition and regenerates the barrels", async () => {

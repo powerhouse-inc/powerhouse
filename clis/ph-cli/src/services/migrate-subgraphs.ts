@@ -32,6 +32,7 @@ import {
   writeChanges,
 } from "./project-files.js";
 import { subgraphReaders } from "./subgraph-readers.js";
+import { migrateIndexes } from "./migrate-indexes/index.js";
 
 /** A module that hangs on a top-level await must not hang `ph migrate`. */
 const IMPORT_TIMEOUT_MS = 60_000;
@@ -43,6 +44,9 @@ export type MigrateSubgraphsOptions = {
   /** The `subgraphs/` directories to convert; empty converts every schema-first one. */
   readonly dirs: readonly string[];
   readonly dryRun: boolean;
+  readonly json?: boolean;
+  readonly indexMappings?: string;
+  readonly expectPlan?: string;
   /** Leave the resolver calls tsc rejects without a cast. */
   readonly strictResolvers?: boolean;
   readonly out?: (text: string) => void;
@@ -52,16 +56,13 @@ type Verification =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: string };
 
-/**
- * `ph migrate --subgraphs`: converts legacy subgraphs into `Subgraph`
- * classes. Each written directory is loaded as `ph model check` loads it and
- * must serve the schema it served before; otherwise its files are restored.
- * Without named directories, a directory whose `index.ts` holds no class, or
- * a subgraph built with `defineIndexSubgraph`, is skipped. Returns the exit
- * code: 0 when every requested subgraph converted or already extended `Subgraph`,
- * 1 otherwise.
- */
 export async function migrateSubgraphs(
+  options: MigrateSubgraphsOptions,
+): Promise<0 | 1 | 2> {
+  return await migrateIndexes(options, migrateSchemaFirst, unifiedDiff);
+}
+
+async function migrateSchemaFirst(
   options: MigrateSubgraphsOptions,
 ): Promise<0 | 1> {
   const out =
@@ -81,7 +82,6 @@ export async function migrateSubgraphs(
   );
   let failed = false;
   let schemaFirst = 0;
-  let indexSubgraphs = 0;
   const named = options.dirs.length > 0;
   const requested = named ? options.dirs : [...contents.keys()];
   const converted: string[] = [];
@@ -108,11 +108,10 @@ export async function migrateSubgraphs(
           out(`${label}: no subgraph class, skipped\n`);
           continue;
         case "index-subgraph":
-          if (named) break;
           out(
-            `${label}: a legacy subgraph built with defineIndexSubgraph, which ph migrate cannot convert yet; skipped. The host serves it unchanged.\n`,
+            `${label}/index.ts:${content.line} PH-INDEX-MIGRATION-REQUIRED. Review the complete package with ph migrate --subgraphs --dry-run --json.\n`,
           );
-          indexSubgraphs++;
+          failed = true;
           continue;
         case "legacy-class":
           break;
@@ -221,7 +220,7 @@ export async function migrateSubgraphs(
       ),
     );
   }
-  if (!named && schemaFirst === 0 && indexSubgraphs === 0) {
+  if (!named && schemaFirst === 0) {
     out("No legacy subgraphs to convert.\n");
   }
   return failed ? 1 : 0;

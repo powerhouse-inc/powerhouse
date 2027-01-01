@@ -94,8 +94,9 @@ describe("orderBuildSteps", () => {
     );
   });
 
-  it("orders ph build's own steps as main's build ran them", () => {
+  it("generates index barrels before release tracking and verifies staged indexes before approval", () => {
     expect(orderBuildSteps(standardBuildSteps).map(({ id }) => id)).toEqual([
+      "index-barrels",
       "release-start",
       "manifest-name",
       "pieces-out-dir",
@@ -110,6 +111,7 @@ describe("orderBuildSteps", () => {
       "offered-routes",
       "cli-export",
       "stylesheet",
+      "index-manifest",
       "release-approval",
     ]);
   });

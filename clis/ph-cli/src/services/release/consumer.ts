@@ -9,6 +9,8 @@ import {
 } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import type { PackedManifest, PackedRelease } from "./pack.js";
+import type { IndexManifest } from "document-model/tooling";
+import { INDEX_MANIFEST_FILE } from "./indexes.js";
 
 type Consumer = "node" | "browser";
 
@@ -22,22 +24,62 @@ const IMPORTABLE = /\.(m?js|cjs)$/;
 function resolveTarget(
   value: unknown,
   conditions: ReadonlySet<string>,
-): string | undefined {
+): string | null | undefined {
+  if (value === null) return null;
   if (typeof value === "string") return value;
   if (Array.isArray(value)) {
     for (const item of value) {
       const target = resolveTarget(item, conditions);
-      if (target !== undefined) return target;
+      if (target != null) return target;
     }
     return undefined;
   }
-  if (value === null || typeof value !== "object") return undefined;
+  if (typeof value !== "object") return undefined;
   for (const [key, nested] of Object.entries(value)) {
     if (!conditions.has(key)) continue;
     const target = resolveTarget(nested, conditions);
     if (target !== undefined) return target;
   }
   return undefined;
+}
+
+export function managedIndexTargetProblems(
+  pkg: Pick<PackedManifest, "exports">,
+  root: string,
+  output: string,
+  publications: boolean,
+): string[] {
+  const exports = new Map(subpaths(pkg));
+  const problems: string[] = [];
+  function check(
+    name: string,
+    consumer: Consumer,
+    file: string,
+    types = false,
+  ) {
+    const conditions = types
+      ? new Set(["types", consumer, "import", "default"])
+      : CONDITIONS[consumer];
+    const target = resolveTarget(exports.get(name), conditions);
+    if (
+      !target?.startsWith("./") ||
+      resolve(root, target) !== resolve(root, output, file)
+    )
+      problems.push(
+        `The ${consumer}${types ? " types" : ""} export of ${name} must resolve to ${output}/${file}.`,
+      );
+  }
+  check("./document-models", "node", "node/document-models/index.mjs");
+  check("./document-models", "browser", "browser/document-models/index.js");
+  for (const consumer of ["node", "browser"] as const)
+    check(
+      "./document-models",
+      consumer,
+      "types/document-models/index.d.ts",
+      true,
+    );
+  if (publications) check("./subgraphs", "node", "node/subgraphs/index.mjs");
+  return problems;
 }
 
 function targetsOf(value: unknown): string[] {
@@ -47,7 +89,9 @@ function targetsOf(value: unknown): string[] {
   return Object.values(value).flatMap(targetsOf);
 }
 
-function subpaths(manifest: PackedManifest): [string, unknown][] {
+function subpaths(
+  manifest: Pick<PackedManifest, "exports">,
+): [string, unknown][] {
   const { exports } = manifest;
   if (exports === undefined) return [];
   if (
@@ -88,7 +132,7 @@ export function packedEntries(
     if (subpath === "./package.json") continue;
     for (const consumer of ["node", "browser"] as const) {
       const target = resolveTarget(value, CONDITIONS[consumer]);
-      if (target === undefined || !IMPORTABLE.test(target)) continue;
+      if (!target || !IMPORTABLE.test(target)) continue;
       const specifier = `${manifest.name}${subpath.slice(1)}`;
       if (!subpath.includes("*")) {
         imports[consumer].push(specifier);
@@ -121,9 +165,11 @@ function installed(projectRoot: string, name: string): string | undefined {
 // exits, so a module that keeps a handle open cannot hold the check. The
 // modules own stdout. With conditions given, every import, the package's own
 // dependencies' too, resolves under those instead of Node's.
-const IMPORT_EACH = `import { writeFileSync } from "node:fs";
+const IMPORT_EACH = `import { readFileSync,writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-const { specifiers, conditions, resultFile } = JSON.parse(process.argv[1]);
+const { specifiers, conditions, resultFile, indexes } = JSON.parse(process.argv[1]);
+const tooling = indexes && await import(indexes.tooling);
+const manifest = indexes && tooling.parseIndexManifest(JSON.parse(readFileSync(indexes.file,"utf8")));
 if (conditions) {
   registerHooks({
     resolve: (specifier, context, next) => next(specifier, {
@@ -135,9 +181,25 @@ if (conditions) {
   });
 }
 const failed = [];
+let models,graphs;
+const entries = {};
 for (const specifier of specifiers) {
-  try { await import(specifier); }
+  try {
+    const entry=await import(specifier);
+    if(manifest && specifier===manifest.packageName)entries.root=entry;
+    if(manifest && specifier===manifest.packageName+"/reactor")entries.reactor=entry;
+    if(manifest && specifier===manifest.packageName+"/document-models")models=entry;
+    if(manifest && specifier===manifest.packageName+"/subgraphs")graphs=entry;
+  }
   catch (error) { failed.push(specifier + ": " + (error instanceof Error ? error.message : String(error)).split("\\n")[0]); }
+}
+if(manifest){
+  if(!models)failed.push("missing ./document-models entry");
+  else {
+    const described=graphs && tooling.readSubgraphDefinitions(graphs);
+    failed.push(...tooling.verifyIndexExports(manifest,models,conditions?undefined:described?.subgraphs??[],entries));
+    for(const d of described?.diagnostics??[])if(d.severity==="error")failed.push(d.message);
+  }
 }
 writeFileSync(resultFile, JSON.stringify(failed));
 process.exit(0);
@@ -151,6 +213,7 @@ async function importAll(
   consumer: Consumer,
   specifiers: readonly string[],
   signal: AbortSignal | undefined,
+  indexManifest?: string,
 ): Promise<string[]> {
   if (specifiers.length === 0) return [];
   const env = { ...process.env };
@@ -161,6 +224,12 @@ async function importAll(
     specifiers,
     conditions: consumer === "browser" ? [...CONDITIONS.browser] : null,
     resultFile,
+    ...(indexManifest && {
+      indexes: {
+        file: indexManifest,
+        tooling: import.meta.resolve("document-model/tooling"),
+      },
+    }),
   };
   const ended = await new Promise<string>((done) => {
     const child = spawn(
@@ -204,11 +273,21 @@ export async function checkPackedConsumer(
   packed: PackedRelease,
   unbuilt: ReadonlySet<string>,
   signal?: AbortSignal,
+  indexes?: { readonly output: string; readonly manifest: IndexManifest },
 ): Promise<string[]> {
   const { manifest, files } = packed;
   const consumerRoot = join(packed.directory, "consumer");
   const modules = join(consumerRoot, "node_modules");
   const installRoot = join(modules, ...manifest.name.split("/"));
+  if (indexes) {
+    const issues = managedIndexTargetProblems(
+      manifest,
+      installRoot,
+      indexes.output,
+      indexes.manifest.publications.length > 0,
+    );
+    if (issues.length) return issues;
+  }
   for (const [path, bytes] of files) {
     const target = resolve(installRoot, path);
     if (!target.startsWith(`${installRoot}${sep}`)) {
@@ -239,13 +318,30 @@ export async function checkPackedConsumer(
     new Set(files.keys()),
     unbuilt,
   );
+  const indexManifest =
+    indexes && join(installRoot, indexes.output, INDEX_MANIFEST_FILE);
+  const declarationProblems = indexes
+    ? await (
+        await import("document-model/tooling")
+      ).verifyIndexDeclarations(
+        join(installRoot, indexes.output, "types/document-models/index.d.ts"),
+        indexes.manifest,
+      )
+    : [];
   const failures = await Promise.all(
     (["node", "browser"] as const).map((consumer) =>
-      importAll(consumerRoot, consumer, imports[consumer], signal),
+      importAll(
+        consumerRoot,
+        consumer,
+        imports[consumer],
+        signal,
+        indexManifest,
+      ),
     ),
   );
   return [
     ...missing.map((entry) => `${entry}, which the package does not contain`),
+    ...declarationProblems,
     ...failures.flat(),
   ].map((failure) => {
     const shown = failure

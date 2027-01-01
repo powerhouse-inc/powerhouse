@@ -168,7 +168,7 @@
     {
       "path": "generate",
       "aliases": [],
-      "description": "The generate command scaffolds Powerhouse modules. With --dir or --all it updates the barrels, the manifest and the files codegen owns for modules that exist. It keeps the code you write, with one exception: when the `editor.tsx` of an editor or app has no function named `Editor`, it writes the scaffold again over that editor or app.",
+      "description": "Scaffold a Powerhouse module with a subcommand. Run ph generate document-model --all to refresh existing models, their barrels and the manifest. Pass --dir or --all after the subcommand. If an editor or app has no function named Editor in editor.tsx, generation replaces that file with the scaffold.",
       "arguments": [],
       "options": [],
       "flags": [],
@@ -1280,9 +1280,25 @@
     {
       "path": "build",
       "aliases": [],
-      "description": "\nBuild a Powerhouse package for publishing: a browser bundle and a node bundle of its\ndocument models, scalars, editors, subgraphs and processors, type declarations, and its\nstylesheet.\n\nPieces under pieces/ are built too, each into its own self-contained module under\ndist/node/pieces/<name>, with a descriptor.json and package.json written beside it and\nthe piece listed in dist/powerhouse.manifest.json. A piece takes the package's version: an\nentry in pieces/index.ts that declares version fails the build. A package that ships only\npieces is an ordinary package: it carries the same boilerplate, and every step above runs\nfor it too.\n\ntsc runs first. If it reports type errors the build asks whether to go ahead, and stops\nwhere it can't ask. --ignore-type-errors builds without asking; a package built that way\ncan load and still fail at runtime, so don't publish it.",
+      "description": "\nBuild a Powerhouse package for publishing: a browser bundle and a node bundle of its\ndocument models, scalars, editors, subgraphs and processors, type declarations, and its\nstylesheet.\n\nManaged index releases require --release --against <file> and a release\nauthority history selected by PH_INDEX_RELEASE_HISTORY. Supply --index-profile\n<file> with --release to check the intended deployment.\n\nPieces under pieces/ are built too, each into its own self-contained module under\ndist/node/pieces/<name>, with a descriptor.json and package.json written beside it and\nthe piece listed in dist/powerhouse.manifest.json. A piece takes the package's version: an\nentry in pieces/index.ts that declares version fails the build. A package that ships only\npieces is an ordinary package: it carries the same boilerplate, and every step above runs\nfor it too.\n\ntsc runs first. If it reports type errors the build asks whether to go ahead, and stops\nwhere it can't ask. --ignore-type-errors builds without asking; a package built that way\ncan load and still fail at runtime, so don't publish it.",
       "arguments": [],
       "options": [
+        {
+          "name": "--against",
+          "value": "<str>",
+          "description": "Compare indexes with the last approved index-manifest.json or a verified first-release absence record",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--index-profile",
+          "value": "<str>",
+          "description": "Check required routes, audiences, capabilities and limits against a data-only deployment profile",
+          "defaults": [
+            "optional"
+          ]
+        },
         {
           "name": "--out-dir",
           "value": "<str>",
@@ -1731,6 +1747,22 @@
           ]
         },
         {
+          "name": "--index-mappings",
+          "value": "<str>",
+          "description": "With --subgraphs or --subgraph, check a package-relative JSON file of reviewed candidates, column mappings and prior-release parity fixtures. Keep candidates outside subgraphs/ until apply. PH_INDEX_MIGRATION_TIMEOUT_MS sets the staged definition load timeout (default 300000 ms).",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--expect-plan",
+          "value": "<str>",
+          "description": "Apply only the reviewed subgraph migration plan with this digest. A changed plan is blocked. Repeat an applied migration to verify that it is unchanged.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
           "name": "--subgraph",
           "value": "<str>",
           "description": "Convert only the legacy subgraph in this directory of subgraphs/. Repeat it for more directories. Implies --subgraphs.",
@@ -1766,7 +1798,14 @@
         },
         {
           "name": "--subgraphs",
-          "description": "Convert every legacy subgraph under subgraphs/ into a `Subgraph` class, keeping its schema and resolvers. Each resolver becomes a member of the subgraph class that getSchema calls directly. Resolvers read through ctx.clients.read, resolvers of fields only a mutation reaches write through ctx.clients.write, and other code reads through readClient; each reactorClient use with no faithful rewrite stays and is listed. A separate resolver factory module that nothing else imports and that runs no code as it loads moves into index.ts and is removed, with its imports where index.ts imported it; any other stays loaded in its original order. An untouched scaffold lib.ts that nothing imports is removed. Other files that import the subgraph's SDL get it from schema-sdl.ts. Subgraphs that are already `Subgraph` classes are skipped. A subgraph built with defineIndexSubgraph, or one that cannot keep the same schema, is left as it is, with the reason. The project's tsc then checks the converted resolvers against the schema they serve: each call it rejects, because the resolver's own types disagree with the schema, is cast with a ph migrate comment so it runs as before and the project compiles, and is listed to fix. Upgrades no dependencies and regenerates nothing else.",
+          "description": "Convert every legacy subgraph under subgraphs/ into a `Subgraph` class, keeping its schema and resolvers. Each resolver becomes a member of the subgraph class that getSchema calls directly. Resolvers read through ctx.clients.read, resolvers of fields only a mutation reaches write through ctx.clients.write, and other code reads through readClient; each reactorClient use with no faithful rewrite stays and is listed. A separate resolver factory module that nothing else imports and that runs no code as it loads moves into index.ts and is removed, with its imports where index.ts imported it; any other stays loaded in its original order. An untouched scaffold lib.ts that nothing imports is removed. Other files that import the subgraph's SDL get it from schema-sdl.ts. Subgraphs that are already `Subgraph` classes are skipped. For the removed defineIndexSubgraph API, run --subgraphs --dry-run --json first. All legacy index fields in the package need verified source mappings, schema and operation parity before migration can write them. An unproven conversion exits 1 with a repair. The project's tsc then checks the converted resolvers against the schema they serve: each call it rejects, because the resolver's own types disagree with the schema, is cast with a ph migrate comment so it runs as before and the project compiles, and is listed to fix. Upgrades no dependencies and regenerates nothing else.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "With --subgraphs or --subgraph, write a single powerhouse.index-migration report to stdout. Use --dry-run first and pass its planDigest with --expect-plan to apply a managed change. Save both reports outside the package. Redirecting apply output to a new file inside the package changes the reviewed inputs.",
           "defaults": [
             "optional"
           ]
@@ -1840,9 +1879,26 @@
     {
       "path": "model check",
       "aliases": [],
-      "description": "Check this package's document models through one set of checks:\nevery model directory in documentModelsDir, whether it stores the <name>.json of\na legacy document model or exports a model from its index.ts. Writes nothing.\n\n`tsc` cannot run these checks: a document model with a definition compiles when\nits module is evaluated.\n\n--release (experimental) runs the checks `ph build --release` runs: these,\nthe release checks, and host validation, which validates every model and the\npackage's scalars entry as a host that installed the package would.\n\n--prepack (experimental) loads nothing. It reads the release approval\n`ph build --release` wrote in .ph/build/release-approval.json and exits 0\nwhen it matches this package, 1 when it does not (missing, unreadable, stale\nor refused), naming the reasons, and 2 when it cannot be checked. To stop a\nplain `npm publish` too, add it to package.json, then run\n`ph build --release` (package.json is published, so the approval covers it):\n  \"scripts\": { \"prepack\": \"ph-cli model check --prepack\" }\nWith --json it prints {\"decision\": ..., \"reasons\": [...]}.\n\nExit codes:\n  0  ok, or skipped. Skipped means the package has no document model, so\n     nothing was checked. Read \"status\".\n  1  invalid. The models were read and at least one is wrong.\n  2  failed. The configuration or a module could not be read, the arguments\n     are wrong, or the command could not run.\n\nOutput:\n  ph model check          a readable report on stdout\n  ph model check --json   exactly one JSON report on stdout and nothing else\nLogs, including what the package's modules print while they load, go to\nstderr. When the command cannot run at all, it prints only a message on\nstderr and exits 2.\n\nExperimental: the command, its output and the JSON report can change in any release.",
+      "description": "Check this package's document models through one set of checks:\nevery model directory in documentModelsDir, whether it stores the <name>.json of\na legacy document model or exports a model from its index.ts. Writes nothing.\n\n`tsc` cannot run these checks: a document model with a definition compiles when\nits module is evaluated.\n\n--release (experimental) runs the checks `ph build --release` runs: these,\nthe release checks, and host validation, which validates every model and the\npackage's scalars entry as a host that installed the package would.\n\nUse --against <file> to compare managed indexes with the accepted manifest\nor a verified first-release record. Managed releases require --against and\noperator-supplied PH_INDEX_RELEASE_HISTORY. PH_INDEX_RELEASE_LINE selects the\nrelease line (default \"default\"). Use --index-profile <file> to check a target\ndeployment's routes, audience references, capabilities and budgets.\n\n--prepack (experimental) loads nothing. It reads the release approval\n`ph build --release` wrote in .ph/build/release-approval.json and exits 0\nwhen it matches this package, 1 when it does not (missing, unreadable, stale\nor refused), naming the reasons, and 2 when it cannot be checked. To stop a\nplain `npm publish` too, add it to package.json, then run\n`ph build --release` (package.json is published, so the approval covers it):\n  \"scripts\": { \"prepack\": \"ph-cli model check --prepack\" }\nWith --json it prints {\"decision\": ..., \"reasons\": [...]}.\n\nExit codes:\n  0  ok, or skipped. Skipped means the package has no managed definitions, so\n     nothing was checked. Read \"status\".\n  1  invalid. The models were read and at least one is wrong.\n  2  failed. The configuration or a module could not be read, the arguments\n     are wrong, or the command could not run.\n\nOutput:\n  ph model check          a readable report on stdout\n  ph model check --json   exactly one JSON report on stdout and nothing else\nLogs, including what the package's modules print while they load, go to\nstderr. When the command cannot run at all, it prints only a message on\nstderr and exits 2.\n\nExperimental: the command, its output and the JSON report can change in any release.",
       "arguments": [],
-      "options": [],
+      "options": [
+        {
+          "name": "--against",
+          "value": "<str>",
+          "description": "Compare indexes with the last approved index-manifest.json or a verified first-release absence record",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--index-profile",
+          "value": "<str>",
+          "description": "Check required routes, audiences, capabilities and limits against a data-only deployment profile",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
       "flags": [
         {
           "name": "--release",
@@ -1886,7 +1942,7 @@
     {
       "path": "model inspect",
       "aliases": [],
-      "description": "Describe this package's document models without checking them: for each\nmodel its digest and compatibility, and for each of its versions the source,\nscopes, scalars and operations. With <documentType>@<version>, describe that\nversion only and add its full definition to the JSON report. Writes nothing.\n\nExit codes:\n  0  ok, or skipped. Skipped means the package has no document model, so\n     nothing was checked. Read \"status\".\n  1  invalid. The models were read and at least one is wrong.\n  2  failed. The configuration or a module could not be read, the arguments\n     are wrong, or the command could not run.\n\nOutput:\n  ph model inspect          a readable report on stdout\n  ph model inspect --json   exactly one JSON report on stdout and nothing else\nLogs, including what the package's modules print while they load, go to\nstderr. When the command cannot run at all, it prints only a message on\nstderr and exits 2.\n\nExperimental: the command, its output and the JSON report can change in any release.",
+      "description": "Describe this package's document models without checking them: for each\nmodel its digest and compatibility, and for each of its versions the source,\nscopes, scalars, operations and indexes. A full report also lists package\nindexes, restrictions, publications and changes. Use --against <file> with\nPH_INDEX_RELEASE_HISTORY for a verified comparison. With <documentType>@<version>,\ndescribe that version only and add its full definition to the JSON report.\nWrites nothing.\n\nExit codes:\n  0  ok, or skipped. Skipped means the package has no managed definitions, so\n     nothing was checked. Read \"status\".\n  1  invalid. The models were read and at least one is wrong.\n  2  failed. The configuration or a module could not be read, the arguments\n     are wrong, or the command could not run.\n\nOutput:\n  ph model inspect          a readable report on stdout\n  ph model inspect --json   exactly one JSON report on stdout and nothing else\nLogs, including what the package's modules print while they load, go to\nstderr. When the command cannot run at all, it prints only a message on\nstderr and exits 2.\n\nExperimental: the command, its output and the JSON report can change in any release.",
       "arguments": [
         {
           "name": "documentType@version",
@@ -1899,7 +1955,16 @@
           "variadic": false
         }
       ],
-      "options": [],
+      "options": [
+        {
+          "name": "--against",
+          "value": "<str>",
+          "description": "Compare indexes with the last approved index-manifest.json or a verified first-release absence record",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
       "flags": [
         {
           "name": "--json",

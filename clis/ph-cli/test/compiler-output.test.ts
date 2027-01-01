@@ -42,7 +42,7 @@ itWithFixture.each(["5.9.3", "7.0.2"] as const)(
     const output = execFileSync(
       join(root, "node_modules", ".bin", "tsc"),
       ["-p", root, "--listFilesOnly", "--explainFiles", "--pretty", "false"],
-      { encoding: "utf8" },
+      { cwd: root, encoding: "utf8" },
     );
     const inPackage = (files: string[]) =>
       relativeTo(root, files).filter((file) => !file.startsWith(".."));

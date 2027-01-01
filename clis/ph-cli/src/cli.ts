@@ -12,6 +12,7 @@ import {
   isUnrecoverableDbError,
   printDbRecoveryHint,
 } from "./utils/db-error-hint.js";
+import { exitAfterOutput } from "./utils/exit-after-output.js";
 
 let sentryClient: TelemetryClient | undefined = undefined;
 
@@ -36,10 +37,10 @@ function detectPackageManager(): string | undefined {
 }
 
 /**
- * `ph model` exits 1 only for invalid models, so an argument error or a crash
- * the command could not report itself, such as its lazy import failing, is 2.
+ * Model and managed migration commands reserve exit 1 for a reported refusal.
+ * A parser error or a crash before reporting is exit 2.
  */
-async function runModelCli(
+async function runCheckedCli(
   cli: Parameters<typeof runSafely>[0],
   args: string[],
 ): Promise<void> {
@@ -127,8 +128,34 @@ async function main() {
   const isTopLevelHelp = isHelp && args.length === 1;
   const showTopLevelHelp = hasNoArgs || isTopLevelHelp;
   const cli = showTopLevelHelp ? phCliHelp : phCli;
-  if (command === "model") {
-    await runModelCli(cli, args);
+  const managedMigration =
+    command === "migrate" &&
+    args.some((arg) =>
+      /^--(?:json|index-mappings|expect-plan)(?:=|$)/.test(arg),
+    );
+  if (managedMigration && !isHelp) {
+    const missing = args.find((arg, index) => {
+      const value =
+        /^--(?:index-mappings|expect-plan|subgraph)(?:=(.*))?$/.exec(arg);
+      if (!value) return false;
+      const next = value.at(1) ?? args.at(index + 1);
+      return !next?.trim() || next.startsWith("--");
+    });
+    if (missing) {
+      console.error(`${missing.replace(/=$/, "")} requires a value.`);
+      process.exitCode = 2;
+      return;
+    }
+  }
+  if (command === "model" || managedMigration) {
+    // cmd-ts registers Connect's value-taking --json across all subcommands.
+    // Disambiguate this flag before it consumes the next option as its value.
+    const checked = args.map((arg, i) =>
+      arg === "--json" && args[i + 1] !== "true" && args[i + 1] !== "false"
+        ? "--json=true"
+        : arg,
+    );
+    await runCheckedCli(cli, checked);
   } else {
     await run(cli, args);
   }
@@ -146,7 +173,7 @@ await main().catch(async (error) => {
     if (isUnrecoverableDbError(error)) {
       printDbRecoveryHint(error);
     }
-    process.exit(1);
+    return exitAfterOutput(1);
   } else {
     throw error;
   }
