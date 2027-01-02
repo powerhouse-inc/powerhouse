@@ -103,6 +103,14 @@ export const refreshReactorDataClient =
 /** How often one drive is re-read while it keeps changing (a drive being filled). */
 const DEFAULT_DRIVE_REFRESH_MIN_INTERVAL_MS = 10_000;
 
+/**
+ * The wait before a failed refresh runs again; it doubles up to the longest.
+ * The first wait lets a short gap pass before the next request: a Switchboard
+ * backend that fails three requests in a row sends nothing for 30 s.
+ */
+const DEFAULT_DRIVE_REFRESH_RETRY_MS = 5_000;
+const DEFAULT_DRIVE_REFRESH_MAX_RETRY_MS = 30_000;
+
 function currentDrives(): DocumentDriveDocument[] | undefined {
   return getPHStore()?.drives;
 }
@@ -112,14 +120,16 @@ function currentDrives(): DocumentDriveDocument[] | undefined {
  * crosses the wire: the list used to be re-fetched whole on any drive change,
  * every drive's node tree included, which on a large mail drive was ten
  * megabytes per change. Without a store (before init) the whole list loads.
+ * A read that failed rejects and leaves the drive as it is held.
  */
 export async function refreshDrive(
   reactor: IReactorReadClient,
   driveId: string,
 ): Promise<void> {
-  const drives = currentDrives();
-  if (!drives) return _refreshReactorDataClient(reactor);
+  if (!currentDrives()) return _refreshReactorDataClient(reactor);
   const fresh = await getDrive(reactor, driveId);
+  // Read after the wait: another refresh may have changed the list meanwhile.
+  const drives = currentDrives() ?? [];
   if (!fresh) {
     setDrives(drives.filter((d) => d.header.id !== driveId));
     return;
@@ -134,6 +144,8 @@ export async function refreshDrive(
  * Brings the drives store in line with which drives exist: ids come from a
  * headers-only listing, a drive not held yet is loaded on its own, and a drive
  * no longer listed is dropped. Drives already held are kept as they are.
+ * When a new drive could not be read, the others are stored and the failure
+ * is thrown, so that the caller can refresh again.
  */
 export async function refreshDriveMembership(
   reactor: IReactorReadClient,
@@ -141,34 +153,50 @@ export async function refreshDriveMembership(
   const drives = currentDrives();
   if (!drives) return _refreshReactorDataClient(reactor);
   const ids = await listDriveIds(reactor);
-  const known = new Map(drives.map((d) => [d.header.id, d]));
-  const added = await Promise.all(
+  const known = new Set(drives.map((d) => d.header.id));
+  const added = await Promise.allSettled(
     ids.filter((id) => !known.has(id)).map((id) => getDrive(reactor, id)),
   );
-  const loaded = new Map(
-    added
-      .filter((d): d is DocumentDriveDocument => d !== undefined)
-      .map((d) => [d.header.id, d]),
+  // Read after the waits: another refresh may have changed the list meanwhile.
+  const held = new Map(
+    (currentDrives() ?? []).map((d) => [d.header.id, d] as const),
   );
+  for (const result of added) {
+    if (result.status === "fulfilled" && result.value) {
+      held.set(result.value.header.id, result.value);
+    }
+  }
   setDrives(
     ids
-      .map((id) => known.get(id) ?? loaded.get(id))
+      .map((id) => held.get(id))
       .filter((d): d is DocumentDriveDocument => d !== undefined),
   );
+  const failed = added.find((result) => result.status === "rejected");
+  if (failed) throw failed.reason;
 }
 
 export type DriveChangeHandlerOptions = {
   /** The least time between two re-reads of the same drive; default 10 s. */
   minIntervalMs?: number;
+  /** The wait before a failed refresh runs again; default 5 s. */
+  retryMs?: number;
+  /** The longest that wait grows to while the refresh keeps failing; default 30 s. */
+  maxRetryMs?: number;
+  /** Called once for a refresh that failed, not again for its retries. */
   onError?: (error: unknown) => void;
 };
+
+/** The membership's key among the drive ids; no drive has this id. */
+const MEMBERSHIP = "";
 
 /**
  * Routes a drive-type document change to the smallest refresh: an update
  * re-reads that one drive and invalidates its node cache, at most once per
  * `minIntervalMs` while it keeps changing (at once after a write from this
  * tab, see `markLocalDriveWrite`); a creation or deletion refreshes the
- * membership and loads only what is new.
+ * membership and loads only what is new. A refresh that failed (no network,
+ * a server that is away) runs again until the reactor answers, so the change
+ * shows without a reload.
  */
 export function createDriveChangeHandler(
   reactor: IReactorReadClient,
@@ -176,18 +204,45 @@ export function createDriveChangeHandler(
 ): (event: DocumentChangeEvent) => void {
   const minIntervalMs =
     options.minIntervalMs ?? DEFAULT_DRIVE_REFRESH_MIN_INTERVAL_MS;
+  const retryMs = options.retryMs ?? DEFAULT_DRIVE_REFRESH_RETRY_MS;
+  const maxRetryMs = options.maxRetryMs ?? DEFAULT_DRIVE_REFRESH_MAX_RETRY_MS;
   const onError = options.onError ?? (() => undefined);
   const lastAt = new Map<string, number>();
   const pending = new Map<string, ReturnType<typeof setTimeout>>();
+  const failures = new Map<string, number>();
+
+  const unschedule = (key: string) => {
+    const timer = pending.get(key);
+    if (timer !== undefined) clearTimeout(timer);
+    pending.delete(key);
+  };
+  const retry = (key: string, refresh: () => void, error: unknown) => {
+    const failed = failures.get(key) ?? 0;
+    failures.set(key, failed + 1);
+    if (failed === 0) onError(error);
+    // A refresh already scheduled for this key is the retry.
+    if (pending.has(key)) return;
+    pending.set(
+      key,
+      setTimeout(refresh, Math.min(retryMs * 2 ** failed, maxRetryMs)),
+    );
+  };
 
   const run = (driveId: string) => {
     lastAt.set(driveId, Date.now());
-    const timer = pending.get(driveId);
-    if (timer !== undefined) clearTimeout(timer);
-    pending.delete(driveId);
+    unschedule(driveId);
     refreshDrive(reactor, driveId)
-      .then(() => invalidateDriveNodes(driveId))
-      .catch(onError);
+      .then(() => {
+        failures.delete(driveId);
+        invalidateDriveNodes(driveId);
+      })
+      .catch((error: unknown) => retry(driveId, () => run(driveId), error));
+  };
+  const runMembership = () => {
+    unschedule(MEMBERSHIP);
+    refreshDriveMembership(reactor)
+      .then(() => failures.delete(MEMBERSHIP))
+      .catch((error: unknown) => retry(MEMBERSHIP, runMembership, error));
   };
   const schedule = (driveId: string) => {
     if (takeLocalDriveWrite(driveId)) {
@@ -211,6 +266,6 @@ export function createDriveChangeHandler(
       for (const document of event.documents) schedule(document.header.id);
       return;
     }
-    refreshDriveMembership(reactor).catch(onError);
+    runMembership();
   };
 }
