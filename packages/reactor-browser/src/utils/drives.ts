@@ -1,3 +1,4 @@
+import { isBackendAuthError } from "../hooks/backend-auth.js";
 import { getPHStore } from "../hooks/ph-store.js";
 import type { IReactorReadClient } from "@powerhousedao/reactor";
 import { SyncStatus } from "@powerhousedao/reactor";
@@ -50,15 +51,37 @@ export async function listDriveIds(
   return perType.flatMap((r) => r.results.map((d) => d.header.id));
 }
 
-/** One drive in full, or undefined once it is gone. */
+/**
+ * Whether the reactor serves the drive to this caller, or undefined when it
+ * could not say. A refusal of the caller is an answer: the drive may no longer
+ * be read.
+ */
+async function servesDrive(
+  reactor: IReactorReadClient,
+  driveId: string,
+): Promise<boolean | undefined> {
+  try {
+    return await reactor.isServed(driveId);
+  } catch (error) {
+    return isBackendAuthError(error) ? false : undefined;
+  }
+}
+
+/**
+ * One drive in full, or undefined once it is gone or may no longer be read.
+ * A read that failed is not that answer: without a network, or while the
+ * server is away, the drive is still there. Only the reactor saying that it
+ * does not serve the drive makes it gone; otherwise the failure is thrown.
+ */
 export async function getDrive(
   reactor: IReactorReadClient,
   driveId: string,
 ): Promise<DocumentDriveDocument | undefined> {
   try {
     return await reactor.get<DocumentDriveDocument>(driveId);
-  } catch {
-    return undefined;
+  } catch (error) {
+    if ((await servesDrive(reactor, driveId)) === false) return undefined;
+    throw error;
   }
 }
 

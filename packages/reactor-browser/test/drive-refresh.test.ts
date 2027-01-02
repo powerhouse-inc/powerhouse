@@ -49,27 +49,50 @@ function makeDrive(id: string, nodes = 0): DocumentDriveDocument {
   } as unknown as DocumentDriveDocument;
 }
 
-/** A read half whose `find` lists ids and whose `get` answers from `held`. */
+/** What a browser's `fetch` rejects with while the network is away. */
+const networkIsAway = () => new TypeError("Failed to fetch");
+
+/**
+ * A read half whose `find` lists ids and whose `get` and `isServed` answer
+ * from `held`. While `link.reachable` is false, every call fails as it does
+ * without a network.
+ */
 function readClient(held: Map<string, DocumentDriveDocument>) {
+  const link = { reachable: true };
+  const whenReachable = <T>(answer: () => Promise<T>): Promise<T> =>
+    link.reachable ? answer() : Promise.reject(networkIsAway());
   const find = vi.fn(
     (search: { type?: string }, view?: { scopes?: string[] }) =>
-      Promise.resolve({
-        results:
-          search.type === DRIVE_DOCUMENT_TYPES[0]
-            ? [...held.values()].map((d) =>
-                view?.scopes?.length ? { header: d.header } : d,
-              )
-            : [],
-        options: { cursor: "0", limit: 100 },
-      }),
+      whenReachable(() =>
+        Promise.resolve({
+          results:
+            search.type === DRIVE_DOCUMENT_TYPES[0]
+              ? [...held.values()].map((d) =>
+                  view?.scopes?.length ? { header: d.header } : d,
+                )
+              : [],
+          options: { cursor: "0", limit: 100 },
+        }),
+      ),
   );
-  const get = vi.fn((id: string) => {
-    const drive = held.get(id);
-    return drive
-      ? Promise.resolve(drive)
-      : Promise.reject(new Error(`Document not found: ${id}`));
-  });
-  return { client: { find, get } as unknown as IReactorReadClient, find, get };
+  const get = vi.fn((id: string) =>
+    whenReachable(() => {
+      const drive = held.get(id);
+      return drive
+        ? Promise.resolve(drive)
+        : Promise.reject(new Error(`Document not found: ${id}`));
+    }),
+  );
+  const isServed = vi.fn((id: string) =>
+    whenReachable(() => Promise.resolve(held.has(id))),
+  );
+  return {
+    client: { find, get, isServed } as unknown as IReactorReadClient,
+    find,
+    get,
+    isServed,
+    link,
+  };
 }
 
 function updated(...drives: DocumentDriveDocument[]): DocumentChangeEvent {
@@ -123,6 +146,72 @@ describe("drive refresh", () => {
     await refreshDrive(client, "mail");
 
     expect(drivesInStore().map((d) => d.header.id)).toEqual(["sektar"]);
+  });
+
+  it("refreshDrive keeps a drive whose read failed because the network is away", async () => {
+    const mail = makeDrive("mail", 3);
+    setDrives([mail, makeDrive("sektar")]);
+    const { client, link } = readClient(new Map([["mail", mail]]));
+    link.reachable = false;
+
+    await expect(refreshDrive(client, "mail")).rejects.toThrow(
+      "Failed to fetch",
+    );
+
+    const stored = drivesInStore();
+    expect(stored.map((d) => d.header.id)).toEqual(["mail", "sektar"]);
+    expect(stored[0]).toBe(mail);
+  });
+
+  it("refreshDrive keeps a drive that is served but could not be read", async () => {
+    const mail = makeDrive("mail", 3);
+    setDrives([mail]);
+    const { client, get } = readClient(new Map([["mail", mail]]));
+    get.mockRejectedValue(new Error("did not answer within 30000 ms"));
+
+    await expect(refreshDrive(client, "mail")).rejects.toThrow(
+      "did not answer",
+    );
+
+    expect(drivesInStore()).toEqual([mail]);
+  });
+
+  it("refreshDrive drops a drive the caller may no longer read", async () => {
+    setDrives([makeDrive("mail"), makeDrive("sektar")]);
+    const { client, get, isServed } = readClient(
+      new Map([["sektar", makeDrive("sektar")]]),
+    );
+    // The shapes a Switchboard refuses in: a GraphQL error, and a status.
+    get.mockRejectedValue(new Error("Forbidden: insufficient permissions"));
+    isServed.mockRejectedValue(
+      Object.assign(new Error("GraphQL Error (Code: 403)"), {
+        response: { status: 403 },
+      }),
+    );
+
+    await refreshDrive(client, "mail");
+
+    expect(drivesInStore().map((d) => d.header.id)).toEqual(["sektar"]);
+  });
+
+  it("refreshDrive keeps what another refresh stored while it was reading", async () => {
+    const mail = makeDrive("mail", 1);
+    setDrives([mail, makeDrive("sektar", 1)]);
+    const newSektar = makeDrive("sektar", 2);
+    const { client, get } = readClient(new Map([["sektar", newSektar]]));
+    let answerMail: (drive: DocumentDriveDocument) => void = () => undefined;
+    get.mockImplementationOnce(
+      () => new Promise<DocumentDriveDocument>((r) => (answerMail = r)),
+    );
+
+    const readingMail = refreshDrive(client, "mail");
+    await refreshDrive(client, "sektar");
+    answerMail(makeDrive("mail", 2));
+    await readingMail;
+
+    const stored = drivesInStore();
+    expect(stored.map((d) => d.state.global.nodes.length)).toEqual([2, 2]);
+    expect(stored[1]).toBe(newSektar);
   });
 
   it("refreshDriveMembership lists headers only and loads just the new drive", async () => {
@@ -240,6 +329,113 @@ describe("drive refresh", () => {
     expect(get).toHaveBeenCalledTimes(1);
     expect(get).toHaveBeenCalledWith("new");
     expect(drivesInStore().map((d) => d.header.id)).toEqual(["mail", "new"]);
+  });
+
+  it("a drive whose re-read failed stays and is read again until the reactor answers", async () => {
+    const mail = makeDrive("mail", 1);
+    setDrives([mail, makeDrive("sektar")]);
+    getPHStore()!.driveNodes = driveNodesCacheOf(mail);
+    const { client, get, link } = readClient(
+      new Map([["mail", makeDrive("mail", 2)]]),
+    );
+    const onError = vi.fn();
+    const handle = createDriveChangeHandler(client, {
+      retryMs: 5_000,
+      maxRetryMs: 30_000,
+      onError,
+    });
+
+    link.reachable = false;
+    handle(updated(mail));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(drivesInStore()[0]).toBe(mail);
+    expect(getPHStore()?.driveNodes?.has("mail")).toBe(true);
+
+    // Still away at the first retry: the wait doubles.
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(get).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(drivesInStore().map((d) => d.header.id)).toEqual(["mail", "sektar"]);
+
+    link.reachable = true;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(get).toHaveBeenCalledTimes(3);
+    expect(drivesInStore()[0].state.global.nodes).toHaveLength(2);
+    expect(getPHStore()?.driveNodes?.has("mail")).toBe(false);
+    // One report for the failure, none for its retries; and no read after the answer.
+    expect(onError).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  it("a drive deleted while the network was away goes once the reactor answers", async () => {
+    setDrives([makeDrive("mail"), makeDrive("sektar")]);
+    const { client, link } = readClient(
+      new Map([["sektar", makeDrive("sektar")]]),
+    );
+    const handle = createDriveChangeHandler(client, { retryMs: 5_000 });
+
+    link.reachable = false;
+    handle(updated(makeDrive("mail")));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(drivesInStore().map((d) => d.header.id)).toEqual(["mail", "sektar"]);
+
+    link.reachable = true;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(drivesInStore().map((d) => d.header.id)).toEqual(["sektar"]);
+  });
+
+  it("a new drive whose first read failed is added once it can be read", async () => {
+    const mail = makeDrive("mail");
+    setDrives([mail]);
+    const held = new Map([
+      ["mail", mail],
+      ["trips", makeDrive("trips", 2)],
+      ["notes", makeDrive("notes", 1)],
+    ]);
+    const { client, get, find } = readClient(held);
+    get.mockImplementationOnce(() => Promise.reject(networkIsAway()));
+    const handle = createDriveChangeHandler(client, { retryMs: 5_000 });
+
+    handle({
+      type: DOCUMENT_CHANGE_TYPE.Created,
+      documents: [held.get("trips")!],
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    // The drive that could be read is not held back by the one that could not.
+    expect(drivesInStore().map((d) => d.header.id)).toEqual(["mail", "notes"]);
+
+    find.mockClear();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(find).toHaveBeenCalled();
+    expect(drivesInStore().map((d) => d.header.id)).toEqual([
+      "mail",
+      "trips",
+      "notes",
+    ]);
+    expect(drivesInStore()[0]).toBe(mail);
+  });
+
+  it("a membership refresh that failed runs again and then drops a deleted drive", async () => {
+    setDrives([makeDrive("mail"), makeDrive("sektar")]);
+    const { client, link } = readClient(
+      new Map([["sektar", makeDrive("sektar")]]),
+    );
+    const handle = createDriveChangeHandler(client, { retryMs: 5_000 });
+
+    link.reachable = false;
+    handle({
+      type: DOCUMENT_CHANGE_TYPE.Deleted,
+      documents: [],
+      context: { childId: "mail" },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(drivesInStore().map((d) => d.header.id)).toEqual(["mail", "sektar"]);
+
+    link.reachable = true;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(drivesInStore().map((d) => d.header.id)).toEqual(["sektar"]);
   });
 
   it("reports a failed refresh instead of throwing from the subscription", async () => {

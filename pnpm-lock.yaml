@@ -7595,10 +7595,10 @@ packages:
     resolution: {integrity: sha512-iUKgm52T8HOE/makSxjqoWhe95ZJA1/G1sYsGev2JDKUSS14KAgg1LHb+Ba+IPow0xflbnSkOsZcO08C7w1gYw==}
 
   '@jsr/std__yaml@1.0.12':
-    resolution: {integrity: sha512-pz/BisWZWH16JvLJBwrNwUwfIsRnf9qniMrmI6Z3vIAcVRVFcA5+i4o6z6QqsMKqFzjlB66WZE+jSyujT/RvRg==, tarball: https://npm.jsr.io/~/11/@jsr/std__yaml/1.0.12.tgz}
+    resolution: {integrity: sha512-T6C7CzosyBqMWfFCNl1aAqAf9imnPw/LKUie8JRwMzap6DHurp/PFdC79qyTG93C9emLd6mZrs8G3F5NWWbNIQ==}
 
   '@jsr/tmpl__core@0.6.3':
-    resolution: {integrity: sha512-ZiHhf/jMrgOa9rgSPN6JMS+4M0pMPVHXLqVi7epx82IJnffI78x2aHMTeiIbBFDcTgfsw4oxgrZqBINDttylHA==, tarball: https://npm.jsr.io/~/11/@jsr/tmpl__core/0.6.3.tgz}
+    resolution: {integrity: sha512-3br1U7qZ2dpeFYIm9NFLddIF+zI1LoEh7VilwsRR/Cm1ROqL3EVwk8BuczRtumZA5aRYPvRfZi2veKLy44DYKg==}
 
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
